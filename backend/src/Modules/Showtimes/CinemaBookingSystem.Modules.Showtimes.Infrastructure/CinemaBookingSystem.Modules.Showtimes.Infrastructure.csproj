@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\CinemaBookingSystem.Modules.Showtimes.Application\CinemaBookingSystem.Modules.Showtimes.Application.csproj" />
+    <ProjectReference Include="..\CinemaBookingSystem.Modules.Showtimes.Domain\CinemaBookingSystem.Modules.Showtimes.Domain.csproj" />
     <ProjectReference Include="..\..\..\Shared\CinemaBookingSystem.Shared.Infrastructure\CinemaBookingSystem.Shared.Infrastructure.csproj" />
   </ItemGroup>
 
