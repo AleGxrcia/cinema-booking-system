@@ -1,8 +1,8 @@
 # 05 · Frontend en React — Sistema de reservas de cine
 
 > **Rol:** arquitectura frontend. **Fecha de las versiones:** 21-12-2026.
-> **Fuentes de verdad:** `01-dominio-y-reglas-de-negocio.md` (reglas, códigos `RN-*` y `HU-*`) y `02-auditoria-tecnica-dotnet.md` (arquitectura, hitos H0–H7). Los nombres de rutas y campos siguen a `03-plan-implementacion-dotnet.md`, que al escribir esto llegaba hasta §4.4 (Pricing).
-> **Decisiones ya cerradas en 02, que aquí no se reabren:** API bajo `/api/v1` con OpenAPI y ProblemDetails, Keycloak con PKCE, módulo **Bookings** y **checkout alojado** por la pasarela.
+> **Fuentes de verdad:** `01-dominio-y-reglas-de-negocio.md` (reglas, códigos `RN-*` y `HU-*`) y **`03-plan-implementacion-dotnet.md`** (contrato HTTP en §3.2 y §4, calendario en §6.3). **Si algo difiere, manda 03.** La equivalencia entre los hitos H0–H7 de 02 y los sprints está en 03 §6.5.
+> **Decisiones cerradas que aquí no se reabren:** API bajo `/api/v1` con OpenAPI y ProblemDetails, Keycloak con PKCE, módulo **Bookings**, **checkout alojado** por la pasarela y **SSE** para el mapa en vivo (03 ADR-018).
 
 ## Cómo leer este documento
 
@@ -11,7 +11,7 @@
 | ✅ **Verificado** | Lo ejecuté en un proyecto de prueba fuera del repositorio. La lista completa está en §0.2. |
 | 📦 | Versión leída en registry.npmjs.org el 21-12-2026. Que exista no significa que la haya probado. |
 | 🔶 | Recomendación o conocimiento general, **sin probar aquí**. |
-| 🔴 **G-xx** | Hueco que el backend tiene que resolver. Están reunidos en §5.8. |
+| **G-xx** | Necesidad que planteó el frontend y que 03 ya resolvió. Están reunidas en §5.8. |
 
 ## Índice
 
@@ -33,14 +33,15 @@
 
 - **Tres aplicaciones en un monorepo pnpm**: `web` (público), `backoffice` y `door` (PWA pequeña para la puerta). Comparten el cliente de API, el mapa de butacas y los componentes.
 - **Stack:** React 19, TypeScript 6.0, Vite 8, TanStack Router y Query, React Hook Form con Zod, Tailwind 4 con shadcn/ui, y cliente de API generado con **orval** a partir del OpenAPI.
-- **El frontend no sabe si detrás hay .NET o Java.** Solo depende del OpenAPI y de un canal de tiempo real estándar. Por eso recomiendo **SSE en lugar de SignalR** (§3.6). Es la única diferencia con 02, y 04 llega a la misma conclusión.
+- **El frontend no sabe si detrás hay .NET o Java.** Solo depende del OpenAPI y de un canal de tiempo real estándar, **SSE** (§3.6).
 - **Mapa de butacas:** botones HTML en una cuadrícula CSS, no Canvas. La selección es local, y las butacas se bloquean al pulsar "Continuar". El tiempo real solo informa: quien decide es el intento de bloqueo (RN-RES-028).
 - **Pago:** la URL de retorno nunca se trata como éxito. La pantalla consulta la reserva hasta que llega a un estado final.
-- **Se puede empezar antes que el backend**, con mocks generados desde un borrador del OpenAPI. Hay 10 huecos de contrato por resolver (§5.8); los más urgentes son G-07 y G-08, que bloquean H1; los más delicados, la identidad del invitado (G-01) y la geometría del mapa (G-04).
+- **Se puede empezar antes que el backend**, con mocks generados desde el OpenAPI. El contrato está cerrado en 03 y los 10 huecos que planteó el frontend están resueltos (§5.8).
+- **Dos ajustes pendientes en la CSP de 06**, comprobados en el navegador: `script-src 'self'` basta, pero `style-src` y `frame-src` no (§6.5).
 
 ### 0.2 Qué ejecuté de verdad
 
-Proyecto de prueba mínimo: dos pantallas, el mapa de butacas, el bloqueo con clave de idempotencia y un OpenAPI 3.1 de muestra con dos endpoints. No forma parte del repositorio.
+Proyecto de prueba mínimo, fuera del repositorio: el mapa de butacas, el bloqueo con clave de idempotencia, el token de invitado y un OpenAPI 3.1 de muestra con tres operaciones (`getSeatMap`, `holdSeats` y `getBooking`), con los nombres de 03.
 
 | Comprobación | Resultado |
 |---|---|
@@ -49,11 +50,13 @@ Proyecto de prueba mínimo: dos pantallas, el mapa de butacas, el bloqueo con cl
 | `tsc --noEmit` con TypeScript 6.0.3 | ✅ Sin errores |
 | El mismo proyecto con TypeScript 7.1.2 (compilador nativo) | ✅ Sin errores; 0,30 s frente a 2,06 s, en un proyecto muy pequeño |
 | ESLint 9 con reglas con tipos, `jsx-a11y` y `react-hooks` | ✅ Sin errores |
-| Vitest 5, Testing Library y MSW 3 | ✅ 10 pruebas en 3 archivos |
-| `vite build` con división de código por ruta | ✅ Paquete principal 102 kB gzip; ruta de butacas 4,5 kB gzip |
+| Vitest 5, Testing Library y MSW 3 | ✅ 12 pruebas en 3 archivos |
+| `vite build` con división de código por ruta | ✅ Paquete principal 102 kB gzip; ruta de butacas 5 kB gzip |
 | axe (reglas WCAG 2.0, 2.1 y 2.2 A/AA) en Chromium, sobre un mapa de 5 butacas | ✅ 0 infracciones |
+| Mapa en vivo por SSE en Chromium, contra un servidor simulado | ✅ Aplica el aviso, se reconecta tras un corte y se recupera de un salto de versión |
+| CSP de 06 §4.3 sobre el build, en Chromium | ⚠️ Scripts, sí; estilos y renovación de sesión, no (§6.5) |
 
-**Sin verificar:** rendimiento con más de 400 butacas, lectores de pantalla reales, zoom táctil, conexiones SSE o SignalR, inicio de sesión contra Keycloak, checkout alojado, escaneo de QR y PWA, shadcn/ui, Storybook, el monorepo pnpm, los E2E de compra, y las alternativas Next.js, TanStack Start y React Router 8.
+**Sin verificar:** rendimiento con más de 400 butacas, lectores de pantalla reales, zoom táctil, SSE contra la API real o a través de Caddy, inicio de sesión contra Keycloak, checkout alojado, escaneo de QR y PWA, shadcn/ui, Storybook, el monorepo pnpm, los E2E de compra, y las alternativas Next.js, TanStack Start y React Router 8.
 
 ---
 
@@ -81,7 +84,7 @@ La taquilla (POS) es F2. Cuando llegue, será una cuarta app o una sección del 
 
 **Decisión:** tres apps. El coste extra es pequeño porque la lógica está en paquetes compartidos.
 
-**Orden de construcción:** no hace falta crear las tres el primer día. Empieza por `backoffice` y `web` en H1. `door` se crea en H6.
+**Orden de construcción:** no hace falta crear las tres el primer día. Empieza por `backoffice` y `web`. `door` se crea en F7 (§8.2).
 
 ### 1.3 Monorepo
 
@@ -90,7 +93,7 @@ frontend/
 ├─ apps/
 │  ├─ web/
 │  ├─ backoffice/
-│  └─ door/                 # se crea en H6
+│  └─ door/                 # se crea en F7
 ├─ packages/
 │  ├─ api-client/           # salida de orval + mutator + mocks MSW
 │  ├─ ui/                   # tokens y componentes shadcn/ui
@@ -141,9 +144,9 @@ frontend/
 
 **Decisión:** SPA con Vite para las tres apps. `backoffice` y `door` no necesitan SEO y se quedan así.
 
-Para `web`, el SEO importa al salir a producción. **Punto de decisión: final de H5.**
+Para `web`, el SEO importa al salir a producción. **Punto de decisión: al terminar F6**, con la primera compra completa.
 
-1. **Si es un proyecto de aprendizaje o portafolio:** quédate en la SPA y genera las etiquetas Open Graph de `/peliculas/{slug}` en el servidor o en el *edge*.
+1. **Si es un proyecto de aprendizaje o portafolio:** quédate en la SPA y genera las etiquetas Open Graph de `/peliculas/{slug}-{id}` en el servidor o en el *edge*.
 2. **Si va a vender de verdad:** migra `web` a TanStack Start, que reutiliza rutas y *loaders*.
 3. **Elige Next.js desde el primer día** solo si el SEO es requisito inicial o quieres practicarlo. Úsalo entonces solo en `web`, y sin duplicar en sus *route handlers* reglas que ya están en la API.
 
@@ -181,7 +184,7 @@ export default defineConfig({
 });
 ```
 
-En la prueba, `input` apuntaba a un `openapi.yaml` local. La ruta de arriba supone que se adopta la carpeta `docs/api/` de 06.
+En la prueba, `input` apuntaba a un `openapi.yaml` local. La ruta de arriba es la que fija 06 §2.8.
 
 El *mutator* es el único punto por el que pasan todas las llamadas ✅:
 
@@ -202,10 +205,20 @@ export class ApiError extends Error {
 let getToken: () => string | undefined = () => undefined;
 export const setTokenProvider = (fn: () => string | undefined) => { getToken = fn; };
 
+let getBookingToken: (bookingId: string) => string | null = () => null;
+export const setBookingTokenProvider = (fn: typeof getBookingToken) => { getBookingToken = fn; };
+const BOOKING_URL = /\/api\/v1\/bookings\/([0-9a-f-]{36})/;
+
 export const http = async <T>(url: string, init?: RequestInit): Promise<T> => {
   const headers = new Headers(init?.headers);
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  // Invitado: el token de esa reserva, salvo que la llamada ya traiga uno (el del enlace de cancelación)
+  const bookingId = BOOKING_URL.exec(url)?.[1];
+  const bookingToken = bookingId && !headers.has('X-Booking-Token') ? getBookingToken(bookingId) : null;
+  if (bookingToken) headers.set('X-Booking-Token', bookingToken);
+
   const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}${url}`, { ...init, headers });
   const isJson = (res.headers.get('content-type') ?? '').includes('json');
   const body: unknown =
@@ -219,7 +232,28 @@ export type ErrorType<E> = ApiError & { problem: E };
 export type BodyType<B> = B;
 ```
 
-Faltan dos cabeceras, que no probé: `X-Booking-Token` para las reservas de invitado (03 §3.1) e `If-Match` en las ediciones del backoffice (03 §3.2). Esta última tiene un problema: como la configuración devuelve solo el cuerpo, **el `ETag` se pierde** 🔴 G-08.
+**Token de invitado** ✅. 03 §4.5.4 define una sola cabecera, `X-Booking-Token`, firmada por el servidor. Se guarda en `localStorage`, que comparten las pestañas, para que "una reserva `Held` por función" (RN-RES-008) valga también entre ellas:
+
+```ts
+// packages/api-client/src/guest-bookings.ts
+const tokenKey = (bookingId: string) => `cinema:token:${bookingId}`;
+const heldKey = (showtimeId: string) => `cinema:held:${showtimeId}`;
+
+export const saveGuestBooking = (showtimeId: string, bookingId: string, token: string) => {
+  localStorage.setItem(tokenKey(bookingId), token);
+  localStorage.setItem(heldKey(showtimeId), bookingId);
+};
+export const guestToken = (bookingId: string) => localStorage.getItem(tokenKey(bookingId));
+export const heldTokenFor = (showtimeId: string) => {
+  const bookingId = localStorage.getItem(heldKey(showtimeId));
+  return bookingId ? guestToken(bookingId) : null;
+};
+// al arrancar la app: setBookingTokenProvider(guestToken)
+```
+
+El token `purchase` caduca 24 horas después de la función. Al arrancar conviene borrar los de reservas pasadas.
+
+**Ediciones del backoffice.** El cliente generado devuelve solo el cuerpo, así que la versión no se lee del `ETag` sino del campo `version` del detalle (03 §3.2). Se envía tal cual en `If-Match`, entre comillas: `` headers: { 'If-Match': `"${movie.version}"` } ``. Ante `409 Common.ConcurrencyConflict`, se avisa de que otra persona lo cambió y se ofrece recargar, sin perder lo escrito.
 
 ### 2.4 Tratamiento de errores
 
@@ -262,9 +296,9 @@ Dos trampas, comprobadas en Node ✅:
 ### 2.6 Autenticación
 
 - **Authorization Code con PKCE.** Un cliente público de Keycloak por app: `cinema-web`, `cinema-backoffice` y `cinema-door`.
-- **Tokens en memoria**, con `InMemoryWebStorage` de `oidc-client-ts`. Nunca en `localStorage`. Al recargar, la sesión se recupera con el SSO de Keycloak 🔶. Eso exige que Keycloak esté en el mismo dominio registrable (`auth.ejemplo.com` y `www.ejemplo.com`), porque los navegadores bloquean cookies de terceros.
+- **Tokens en memoria**, con `InMemoryWebStorage` de `oidc-client-ts`. Nunca en `localStorage`. Al recargar, la sesión se recupera con el SSO de Keycloak en un `iframe` oculto 🔶. Eso exige dos cosas: que Keycloak esté en el mismo dominio registrable, como en 06 §4.3 (`auth.{dominio}`), porque los navegadores bloquean cookies de terceros; y **permitir ese `iframe` en la CSP**, que hoy lo bloquea (§6.5).
 - **Antes de producción**, valora un **BFF** con cookies `HttpOnly` para `backoffice`, como ya apunta 02.
-- **Permisos:** salen de `GET /me`, no de leer el token. Ocultar un botón es comodidad; quien protege es la API.
+- **Permisos:** salen de `permissions` en `GET /me`, no de leer el token ni de `roles`. Ocultar un botón es comodidad; quien protege es la API.
 - **Iniciar sesión a mitad de compra** saca al usuario de la página. La ruta de vuelta viaja en `state`. El bloqueo sigue vivo en el servidor, y el contador continúa al volver.
 
 ### 2.7 Incompatibilidades encontradas al instalar
@@ -295,13 +329,14 @@ La geometría y la disponibilidad cambian a ritmos distintos:
 | **Layout** | Filas, columnas, posición, etiqueta, tipo, pareja | Nunca: las versiones publicadas son inmutables | Larga |
 | **Disponibilidad** | `version` y estado de cada butaca | Cada pocos segundos | Ninguna; se revalida con `ETag` |
 
-El snapshot de 02 §9.5 solo trae `seatId` y `status`. **Para el MVP propongo que `GET /seat-map` devuelva las dos partes juntas** 🔴 G-04. Es una sola petición, y es lo que probé ✅. Si el peso molesta más adelante, el layout se separa a `/seat-layouts/{layoutVersionId}`.
+`GET /showtimes/{showtimeId}/seat-map` **devuelve las dos partes juntas** (03 §4.5.5) en una sola petición ✅. Lleva `ETag` y `Cache-Control: no-cache`: si nada cambió, la respuesta es un `304` sin cuerpo.
 
 ```ts
 type SeatMapSnapshot = {
   showtimeId: string;
-  layoutVersionId: string;
+  layoutId: string;
   version: number;       // sube de uno en uno con cada cambio de disponibilidad
+  salesStatus: 'NotYetOnSale' | 'OnSale' | 'Closed' | 'Cancelled';
   columns: number;
   rows: number;
   seats: {
@@ -312,13 +347,17 @@ type SeatMapSnapshot = {
     gridX: number;       // posición en la cuadrícula; un pasillo es una columna sin butacas
     gridY: number;
     seatType: 'Standard' | 'Preferred' | 'Vip' | 'LoveSeat' | 'WheelchairSpace' | 'Companion' | 'Motion';
-    status: 'Available' | 'Held' | 'Sold' | 'Blocked';
+    status: 'Available' | 'Taken';
     pairedSeatId?: string | null;
   }[];
 };
 ```
 
-`gridX` y `gridY` no se deducen de la fila y el número: hay pasillos, filas incompletas y salas numeradas de derecha a izquierda. Los nombres son los de 03 §4.2; mi prototipo usó `x`, `y` y `type`.
+`gridX` y `gridY` no se deducen de la fila y el número: hay pasillos, filas incompletas y salas numeradas de derecha a izquierda.
+
+- **El público solo ve `Taken`**, no si la butaca está bloqueada, vendida o reservada por el cine. Así nadie vigila cuándo vence un bloqueo ajeno.
+- El personal usa otra ruta, `GET /admin/showtimes/{showtimeId}/seat-map`, con `Available`, `Held`, `Sold` y `Blocked` (con motivo).
+- Pedir el mapa **no falla si la venta cerró**: se mira `salesStatus`. Si no es `OnSale`, el mapa queda de solo lectura, sin botón "Continuar" y con la explicación.
 
 ### 3.2 Cómo se dibuja
 
@@ -334,21 +373,22 @@ type SeatMapSnapshot = {
 - **Después**, si las pruebas con usuarios lo piden: pellizco con `react-zoom-pan-pinch` 📦 4.4.0. Los botones se conservan, porque WCAG 2.5.1 exige una alternativa al gesto.
 - El objetivo táctil mínimo es de 24 × 24 px (WCAG 2.5.8). No permitas alejar por debajo de ese tamaño y seguir seleccionando.
 
-**Rendimiento:** cada butaca es un componente con `memo`, así que un cambio repinta una butaca y no 400. Solo funciona si `onToggle` es estable (`useCallback`). **Mide en H4 con una sala de 500 en un Android de gama media**; el objetivo es INP por debajo de 200 ms.
+**Rendimiento:** cada butaca es un componente con `memo`, así que un cambio repinta una butaca y no 400. Solo funciona si `onToggle` es estable (`useCallback`). **Mide en F5 con una sala de 500 en un Android de gama media**; el objetivo es INP por debajo de 200 ms.
 
 ### 3.3 Estados visibles
+
+En la web pública:
 
 | En datos | Condición | Lo que ve el cliente | ¿Se puede pulsar? |
 |---|---|---|---|
 | `Available` | — | Libre, con el color de su tipo | Sí |
 | `Available` | En mi selección | **Seleccionada** | Sí, para quitarla |
-| `Held` | De mi reserva actual | **Tuya** | Sí |
-| `Held` | De otro | Ocupada | No |
-| `Sold` | — | Ocupada | No |
-| `Blocked` | — | No disponible | No |
+| `Taken` | Está en `booking.lines` de mi reserva | **Tuya** | Sí |
+| `Taken` | No es mía | Ocupada | No |
 
-- HU-03 pide mostrar `Held` y `Sold` igual. Distinguirlos hace que la gente se quede esperando a que venza un bloqueo ajeno.
+- **Las butacas propias también llegan como `Taken`.** El componente recibe aparte los `seatId` de la reserva actual (`ownSeatIds`) ✅. Sin eso, quien vuelve al mapa ve sus butacas como ajenas.
 - **Nunca solo con color** (WCAG 1.4.1): la seleccionada lleva una marca, la ocupada un aspa, y la silla de ruedas su icono.
+- En el backoffice, el mismo componente distingue `Held`, `Sold` y `Blocked`, para bloquear y liberar butacas.
 
 ### 3.4 Accesibilidad
 
@@ -373,8 +413,8 @@ El servidor valida siempre. La interfaz solo evita el error y lo explica.
 | RN-RES-007 máximo de boletos | Al llegar al límite, las demás quedan en `aria-disabled` y se explica. El límite viene de `GET /config/public`, no del código | MVP |
 | RN-RES-008 una reserva `Held` por función | Volver al mapa y continuar **sustituye** la reserva. Se avisa si ya había otra | MVP |
 | RN-RES-011 butacas contiguas | Recomendación discreta, no bloquea | MVP |
-| RN-RES-012 silla de ruedas | Al elegirla se abre un diálogo con la casilla de declaración. La butaca de acompañante solo se ofrece junto a su espacio | MVP |
-| RN-RES-015 un tipo de boleto por butaca | Paso "Boletos": un selector por butaca, con `ADULT` por defecto | MVP |
+| RN-RES-012 silla de ruedas | Al elegirla se abre un diálogo con la casilla de declaración. La butaca de acompañante solo se ofrece junto a su espacio; si no, `422 Booking.Seat.CompanionWithoutWheelchair` | MVP |
+| RN-RES-015 un tipo de boleto por butaca | Paso "Boletos": un selector por butaca. El servidor empieza con `ADULT`, y con `COMPANION` en la de acompañante | MVP |
 | RN-RES-016 clasificación restringida | Casilla obligatoria antes de pagar | MVP |
 | RN-RES-017 menor con adulto | Si hay `CHILD` sin `ADULT` ni `SENIOR`, se avisa en el paso "Boletos" | MVP |
 | RN-PRC-009 tipo no elegible | El servidor solo devuelve los tipos aplicables a esa función | MVP |
@@ -383,17 +423,15 @@ El servidor valida siempre. La interfaz solo evita el error y lo explica.
 
 ### 3.6 Tiempo real
 
-**Recomiendo SSE en lugar de SignalR.** Es una discrepancia con 02 §9.5 y con el ADR-018 de 03, que hay que resolver **antes de H4** 🔴 G-05. 04 recomienda SSE para la estrategia de dos backends.
+**SSE sobre consulta periódica** (03 ADR-018 y §4.5.7). La base es pedir el mapa cada 15 segundos, imprescindible desde F5. SSE se añade encima cuando exista `seat-events` (S10) y es prescindible.
 
-| Criterio | SignalR | **SSE** |
-|---|---|---|
-| ¿Sirve igual contra .NET, Spring y Quarkus? | No. No hay servidor oficial para Java | **Sí**, es un estándar del navegador |
-| Dirección | Doble | Solo del servidor al cliente, que es lo que hace falta |
-| Peso en el cliente | Una librería | Ninguno: `EventSource` es nativo |
-| Reconexión | Incluida | Incluida |
-| Pegas | Protocolo propio | No envía cabecera `Authorization` (el mapa es público, no afecta). Con HTTP/1.1, unas 6 conexiones por dominio: hace falta **HTTP/2** |
+- **Por qué SSE:** los avisos solo van del servidor al navegador, `EventSource` es nativo y sirve igual contra .NET, Spring y Quarkus.
+- **Eventos:** `seats-changed` con `{ showtimeId, version, changes }`, y un `ping` cada 20 segundos que el cliente ignora sin hacer nada.
+- **No envía `Authorization`.** No importa, porque el mapa es público.
+- **Necesita HTTP/2**, que Caddy activa con TLS (06 §4.4). En local, sin TLS, no abras más de cinco pestañas del mapa.
+- **Límite de 50 conexiones por IP** (06 §6.5). Si el servidor responde `429`, `EventSource` no lo reintenta, y queda la consulta periódica.
 
-En cualquier caso, el canal queda detrás de una interfaz, y cambiarlo no toca las pantallas. Este código compila y pasa el lint ✅, pero **no lo he conectado a un servidor**:
+El canal queda detrás de una interfaz, de modo que las pantallas no saben cómo llegan los avisos ✅:
 
 ```ts
 // packages/seat-map/src/channel.ts
@@ -444,7 +482,7 @@ export function applySeatsChanged(snapshot: SeatMapSnapshot, delta: SeatsChanged
 ```
 
 ```ts
-// packages/seat-map/src/useLiveSeatMap.ts  (compila; no probado con servidor)
+// packages/seat-map/src/useLiveSeatMap.ts
 export function useLiveSeatMap(showtimeId: string, channel: SeatMapChannel) {
   const queryClient = useQueryClient();
 
@@ -466,8 +504,10 @@ export function useLiveSeatMap(showtimeId: string, channel: SeatMapChannel) {
 }
 ```
 
-- **Sin tiempo real, la compra funciona igual.** Si el canal cae, se consulta el mapa cada 15 segundos y al volver a la pestaña.
-- El mapa puede entregarse en H4 solo con consulta periódica, y añadir SSE después sin rehacer nada. Coincide con 03, que marca el *polling* como imprescindible y el tiempo real como deseable.
+Probado en Chromium contra un servidor simulado ✅: aplica un aviso sin pedir el mapa, recupera lo perdido tras un corte y vuelve a pedirlo si falta una versión. **Falta probarlo contra la API real.**
+
+- **Sin tiempo real, la compra funciona igual.** Consulta cada 15 segundos con el canal cerrado, cada 60 con el canal abierto, y siempre al volver a la pestaña. La de 60 cubre el caso de que se pierda justo el último aviso.
+- Un bloqueo que vence no genera aviso hasta el barrido del servidor, 30 segundos como máximo. Por eso una butaca puede verse libre un poco antes en la consulta que en el canal. No es un error.
 
 ### 3.7 Dos personas quieren la misma butaca
 
@@ -481,8 +521,8 @@ sequenceDiagram
     B->>API: GET /showtimes/{id}/seat-map (v41)
     Note over A,B: Los dos marcan F12. Es una selección local.
     A->>API: POST /bookings [F11, F12]
-    API-->>A: 201 Held, holdExpiresAtUtc
-    API-->>B: seats-changed v42 (F11 y F12 ocupadas)
+    API-->>A: 201 {booking Held, bookingToken}
+    API-->>B: seats-changed v42 (F11 y F12 Taken)
     Note over B: F12 se quita de su selección y se anuncia.
     B->>API: POST /bookings [F12, F13], si pulsó antes de recibir el aviso
     API-->>B: 409 AlreadyTaken, takenSeatIds [F12]
@@ -495,12 +535,13 @@ Reglas de la interfaz:
 2. **No hay actualización optimista del bloqueo.** Mostrar "es tuya" y retirarlo después es peor que esperar medio segundo.
 3. Si otra persona ocupa una butaca elegida, se quita de la selección con un aviso visible y anunciado: "La butaca F12 acaba de ocuparse".
 4. Ante un `409`, se conserva el resto. El error trae `takenSeatIds` (03 §3.2).
-5. **El bloqueo propio también genera un aviso.** Antes de quitar una butaca hay que comprobar que no pertenezca a la reserva actual, o el usuario verá desaparecer las suyas.
+5. **El bloqueo propio también genera un aviso.** Antes de quitar una butaca hay que comprobar que no esté en `booking.lines`, o el usuario verá desaparecer las suyas.
+6. **Ampliar la selección no choca consigo mismo.** Pasar de F11 y F12 a F11, F12 y F13 sustituye el bloqueo en una sola transacción. Si F13 ya no está libre, **se conserva el anterior** (03 §4.5.3), y la interfaz lo dice: "Sigues teniendo F11 y F12".
 
 ### 3.8 Contador del bloqueo
 
 - Parte de `holdExpiresAtUtc`, que calcula el servidor. Nunca de "8 minutos desde que pulsé".
-- **El reloj del usuario puede estar mal.** Se corrige con la hora del servidor 🔴 G-06:
+- **El reloj del usuario puede estar mal.** Se corrige con `serverTimeUtc`, que viene en cada `Booking`:
 
 ```ts
 // Al recibir la reserva
@@ -509,6 +550,7 @@ const offsetMs = Date.parse(booking.serverTimeUtc) - Date.now();
 const remainingMs = Date.parse(booking.holdExpiresAtUtc) - (Date.now() + offsetMs);
 ```
 
+- **Un `201` repetido por idempotencia puede traer un `serverTimeUtc` antiguo**, porque el servidor devuelve la respuesta original. Si la respuesta llegó tras un reintento, pide `GET /bookings/{bookingId}` antes de arrancar el contador. Si no, marcaría tiempo de más.
 - El restante se **recalcula** en cada tic, no se resta de uno en uno. Los móviles congelan los temporizadores en segundo plano.
 - Al iniciar el pago, el servidor amplía el plazo **una sola vez** (RN-RES-006), y el contador adopta el valor nuevo.
 - Lectores de pantalla: se anuncia a los 2 minutos y a los 30 segundos, no cada segundo.
@@ -533,6 +575,7 @@ flowchart TD
     F --> G[Datos, términos y aviso de edad]
     G -->|Pagar: POST checkout| H[[Página de la pasarela]]
     H -->|vuelve| I[Confirmando tu pago]
+    H -->|Atrás: POST checkout/cancel| G
     I -->|Confirmed| J[Boletos con QR]
     I -->|Held: pago rechazado| K[Reintentar, máximo 3]
     K --> H
@@ -549,14 +592,17 @@ Rutas de `web`:
 | Ruta | Pantalla |
 |---|---|
 | `/` | Cartelera; cine y fecha en la URL: `?cine=andino&fecha=2026-12-25` |
-| `/peliculas/$slug` | Detalle y funciones |
+| `/peliculas/$slugId` | Detalle y funciones. La URL es `/peliculas/{slug}-{id}` (03 §4.1) |
 | `/funciones/$showtimeId/butacas` | Mapa |
 | `/reservas/$bookingId/boletos` | Tipos de boleto |
 | `/reservas/$bookingId/pago` | Datos y pago |
 | `/reservas/$bookingId/resultado` | Retorno de la pasarela y confirmación |
 | `/reservas/$bookingId` | Boletos y cancelación |
+| `/reservas/$bookingId/cancelar` | Destino del enlace que recibe el invitado por correo |
 | `/mis-reservas` | Historial, con sesión |
 | `/buscar-reserva` | Código y correo, para invitados |
+
+El enlace de cancelación debe llevar el token detrás de `#` (`…/cancelar#t=…`): esa parte de la URL no viaja al servidor ni queda en sus registros. 03 no fija el formato del enlace; conviene acordarlo al hacer NOT-03 (S14).
 
 El cine y la fecha van en la URL para poder compartir el enlace y para que el botón Atrás funcione.
 
@@ -619,8 +665,9 @@ El cine y la fecha van en la URL para poder compartir el enlace y para que el bo
 │ Impuestos incluidos              │
 ├──────────────────────────────────┤
 │ Correo   [____________________]  │
-│ Nombre   [____________________]  │
+│ Nombre (opcional) [___________]  │
 │ ☐ Acepto los términos            │
+│ ☐ Quiero recibir novedades       │
 │ ☐ Entiendo que se pedirá documento│
 │ [       Pagar $54.000          ] │
 │ Pagarás en la página segura del  │
@@ -641,6 +688,8 @@ El cine y la fecha van en la URL para poder compartir el enlace y para que el bo
 │ Entraron 84/120  │  │ [ Siguiente ]    │  │ [ Siguiente ]    │
 └──────────────────┘  └──────────────────┘  └──────────────────┘
 ```
+
+"Pedir documento" sale de `notices` (`CheckId` o `CheckAge`). El código manual pide el código de reserva y la butaca.
 
 El resultado combina color, icono, texto, vibración y sonido. Quien revisa entradas mira a la gente, no a la pantalla.
 
@@ -672,14 +721,14 @@ En el MVP basta con una tabla por sala y un formulario. La línea de tiempo es d
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Se guarda el layout completo, no celda a celda. Un layout publicado no se edita: se crea una versión nueva a partir de él.
+Se guarda el layout completo, no celda a celda. **El editor genera el `seatId` de cada butaca nueva** (`crypto.randomUUID()`): así puede emparejar una silla de ruedas con su acompañante antes de guardar, y marcar en el mapa los `seatIds[]` que devuelven los errores. Un layout publicado no se edita: se crea una versión nueva a partir de él.
 
 ### 4.3 Vacío, carga y error
 
 | Pantalla | Cargando | Vacío | Error |
 |---|---|---|---|
 | Cartelera | Esqueleto con el tamaño real, para no mover la página | "No hay funciones el lunes. La próxima es el martes 29", con enlace | Última cartelera en caché y aviso |
-| Mapa | Esqueleto de sala | Función agotada: otras horas de la misma película | "Reintentar"; si `Showtime.SalesClosed`, explicar y volver |
+| Mapa | Esqueleto de sala | Función agotada: otras horas de la misma película | "Reintentar". Venta cerrada no es un error: lo dice `salesStatus`. Si se cierra justo al bloquear, `409 Showtime.SalesClosed`: explicar y volver |
 | Boletos | Precio atenuado mientras se recalcula | — | Junto a la butaca afectada |
 | Confirmando pago | "Estamos confirmando tu pago" | — | A los 60 segundos: "Está tardando más de lo normal. Te escribiremos al correo", con el código de reserva |
 | Tablas del backoffice | Filas esqueleto | "Aún no hay películas" y botón para crear | Mantiene filtros y permite reintentar |
@@ -705,11 +754,16 @@ export function useHoldSelection(showtimeId: string) {
       intent.current = { key: crypto.randomUUID(), signature }; // otra selección, otra intención
     }
     try {
-      const booking = await mutation.mutateAsync({
+      const previous = heldTokenFor(showtimeId); // el servidor sustituye ese bloqueo (RN-RES-008)
+      const { booking, bookingToken } = await mutation.mutateAsync({
         data: { showtimeId, seatIds: sorted, accessibilityDeclared },
-        headers: { 'Idempotency-Key': intent.current.key },
+        headers: {
+          'Idempotency-Key': intent.current.key,
+          ...(previous && { 'X-Booking-Token': previous }),
+        },
       });
       intent.current = null;
+      if (bookingToken) saveGuestBooking(showtimeId, booking.id, bookingToken); // solo invitados
       return booking;
     } catch (e) {
       const retryable =
@@ -734,10 +788,13 @@ Dos errores fáciles de cometer, cubiertos por las pruebas:
 |---|---|
 | Doble clic en "Pagar" | Botón desactivado mientras espera, y misma clave |
 | Corte antes de recibir `redirectUrl` | Reintenta con la misma clave, guardada en `sessionStorage` junto al `bookingId` |
-| Botón Atrás desde la pasarela | La página puede venir de la caché del navegador. Al volver (evento `pageshow`) se consulta la reserva y se ofrece continuar el pago abierto |
+| Botón Atrás desde la pasarela | La página puede venir de la caché del navegador. Al volver (evento `pageshow`) se consulta la reserva. Si sigue en `PaymentPending`, se ofrecen dos salidas: **seguir pagando** (mismo checkout, misma clave) o **cambiar la compra** (`POST …/checkout/cancel`, que la devuelve a `Held`) |
+| Al cancelar el checkout, el pago ya se había hecho | `409 Payment.AlreadyProcessed`: se pasa a la pantalla de resultado y sigue la confirmación |
+| La pasarela no responde (`503 Payment.GatewayUnavailable`) | "Reintentar", con la misma clave: el servidor reutiliza el intento |
+| Se pide otro pago con uno abierto y la clave ya no está, por ejemplo en otra pestaña (`409 Booking.PaymentInProgress`) | Se ofrece anular ese intento (`POST …/checkout/cancel`) y volver a pagar |
 | Recarga en la pantalla de resultado | Solo consulta `GET /bookings/{id}`; no crea nada |
 | Pago rechazado | La reserva vuelve a `Held`. Reintentar es otra intención, con clave nueva y hasta 3 intentos (RN-RES-020) |
-| El banco abre otro navegador en el móvil | No hay `sessionStorage`, y con ella falta el token de invitado. El `bookingId` va en la URL de retorno y se ofrece buscar por código y correo |
+| El banco abre otro navegador en el móvil | Falta el token de invitado, y `GET /bookings/{id}` responde `404`. No se muestra un error: "Te enviaremos los boletos al correo en cuanto se confirme el pago", con acceso a buscar la reserva con el código que llega en ese correo |
 
 **Pantalla de resultado:** consulta la reserva cada 1, 2, 3 y 5 segundos, y luego cada 5 hasta los 60. Se detiene en `Confirmed`, `ConfirmationFailed`, `Expired` o al volver a `Held`. Los parámetros que añada la pasarela, como `?status=approved`, **se ignoran** (RN-PAY-005).
 
@@ -745,15 +802,15 @@ Dos errores fáciles de cometer, cubiertos por las pruebas:
 
 ## 5. Contrato que el frontend necesita
 
-Lista guiada por el consumidor: qué necesita cada pantalla, no qué ofrece la base de datos. Debe cumplirla cualquiera de los dos backends.
+Es la vista del consumidor sobre el catálogo de 03 §4: qué usa cada pantalla y qué hace con cada error. **Manda 03**; si una fila difiere, está mal aquí. Debe cumplirlo cualquiera de los dos backends.
 
 **Cómo leer las tablas**
 
 - Todas las rutas van bajo `/api/v1`.
-- **Columna "03":** ✓ = 03 ya define la misma ruta. ✓+ = existe, pero la pantalla necesita algo más, indicado en negrita. ＋ = no aparece en 03 hasta §4.4; Bookings, Payments, Users y el check-in aún no estaban escritos.
+- **Operación:** el `operationId` de 03 §4.12. De él sale el nombre del *hook*: `holdSeats` genera `useHoldSeats`.
 - **Acceso:** `A` anónimo · `T` titular (sesión o `X-Booking-Token`) · `S` con sesión · `P` personal con permiso.
-- 🔑 = exige `Idempotency-Key`. `If-Match` = control de concurrencia (03 §3.2).
-- Los códigos con asterisco (`*`) son propuestas mías; el resto viene de 01, 02 o 03.
+- 🔑 = exige `Idempotency-Key`. `If-Match` = exige la versión (03 §3.2).
+- **Sprint:** en cuál entrega 03 esa operación (03 §6.3 y §8). Donde 03 no lo dice expresamente, es el de la historia más cercana.
 
 ### 5.1 Tipos compartidos
 
@@ -761,12 +818,12 @@ Lista guiada por el consumidor: qué necesita cada pantalla, no qué ofrece la b
 type Money = { amount: number; currency: string };                     // 03 §3.2
 type Page<T> = { items: T[]; page: number; pageSize: number; totalCount: number };
 
-type Booking = {
+type Booking = {                                                       // 03 §4.5.5
   id: string;
   bookingCode: string | null;                                          // null hasta confirmar
   status: 'Held' | 'PaymentPending' | 'Confirmed' | 'Expired' | 'Abandoned'
         | 'ConfirmationFailed' | 'CancellationRequested' | 'Refunded' | 'RefundFailed';
-  serverTimeUtc: string;                                               // G-06
+  serverTimeUtc: string;                                               // para el contador
   holdExpiresAtUtc: string | null;
   paymentAttemptsLeft: number;
   showtime: {
@@ -782,142 +839,162 @@ type Booking = {
   }[];
   totals: { tickets: Money; serviceFee: Money; tax: Money; total: Money };
   tickets: { id: string; seatLabel: string; status: 'Issued' | 'CheckedIn' | 'Voided' | 'Expired';
-             qrToken: string }[];                                      // vacío hasta confirmar
+             requiresIdCheck: boolean; qrToken: string }[];            // vacío hasta confirmar
   cancellation: { allowed: boolean; deadlineUtc: string | null; reasonCode: string | null;
                   refundAmount: Money | null };
 };
+
+// holdSeats y lookupBooking responden con la misma forma
+type BookingWithToken = { booking: Booking; bookingToken?: string };   // en holdSeats, solo para invitados
 ```
 
 Todas las pantallas de compra trabajan con este único `Booking`. Así, cualquier respuesta actualiza la misma entrada de caché y no hay que recomponer datos en el cliente.
 
-- `cancellation` lo decide el servidor. La interfaz no debe calcular plazos ni importes de reembolso.
-- `eligibleTicketTypes` evita una petición por butaca y aplica RN-PRC-009 en el servidor.
+- `cancellation` lo decide el servidor. La interfaz no calcula plazos ni importes de reembolso.
+- `eligibleTicketTypes` llega filtrado por clasificación (RN-PRC-009) y con el precio de esa butaca.
 
-### 5.2 Catálogo y cartelera (`web`, H1–H3)
+### 5.2 Catálogo y cartelera (`web`)
 
-| Método | Ruta | Acceso | Forma de datos | 03 |
-|---|---|---|---|---|
-| GET | `/cinemas?city=` | A | → `[{ id, code, name, city, address, timeZoneId }]` + **`currency`** | ✓+ |
-| GET | `/cinemas/{cinemaId}` | A | → detalle con horario y salas | ✓ |
-| GET | `/cinemas/{cinemaId}/showtimes?date=` | A | → `{ businessDate, timeZoneId, movies: [{ movie, showtimes: [{ id, startsAtLocal, startsAtUtc, auditorium, format, version, fromPrice, onSale, soldOut }] }] }` + **`nextBusinessDateWithShowtimes`**, para el estado vacío | ✓+ |
-| GET | `/movies?search=&genreId=&page=&pageSize=` | A | → `Page<{ id, localTitle, originalTitle, posterUrl, runtimeMinutes, classification, genres }>` + **`slug`** | ✓+ |
-| GET | `/movies/coming-soon?page=&pageSize=` | A | → igual, con `localReleaseDate` | ✓ |
-| GET | `/movies/{movieId}` | A | → ficha con sinopsis, tráiler, reparto y **`slug`** | ✓+ |
-| GET | `/movies/{movieId}/showtimes?cinemaId=&from=&to=` | A | → `[{ businessDate, cinema, showtimes }]` | ✓ |
-| GET | `/genres` | A | → `[{ id, name }]` | ✓ |
-| GET | `/showtimes/{showtimeId}` | A | → película, clasificación, complejo, sala, horarios, versión, `salesStatus` | ✓ |
-| GET | `/config/public` | A | → `{ maxTicketsPerBooking, preventOrphanSeats, guestPhoneRequired, termsVersion, termsUrl, defaultLocale, nowShowingHorizonDays }` 🔴 G-09 | ＋ |
-
-"Trasnoche" no necesita un campo propio: se deduce si la fecha de `startsAtLocal` es distinta de `businessDate`.
-
-Si prefieres no añadir `slug`, la URL puede ser `/peliculas/{id}/{titulo-en-minusculas}`: el servidor usa el `id` y el texto es decorativo.
-
-### 5.3 Compra (`web`, H4–H7)
-
-| Método | Ruta | Acceso | Petición → respuesta | Errores que la interfaz trata | 03 |
+| Método | Ruta | Operación | Acceso | Forma de datos | Sprint |
 |---|---|---|---|---|---|
-| GET | `/showtimes/{showtimeId}/seat-map` | A | → `{ showtimeId, layoutVersionId, version, columns, rows, seats: [{ seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId? }] }` + `ETag` 🔴 G-04 | `409 Showtime.SalesClosed` | ＋ |
-| GET | `/showtimes/{showtimeId}/seat-events` | A | `text/event-stream`: evento `seats-changed` con `{ showtimeId, version, changes: [{ seatId, status }] }` y un comentario cada 15–30 s para mantener la conexión 🔴 G-05 | — | ＋ |
-| POST 🔑 | `/bookings` | A | `{ showtimeId, seatIds[], accessibilityDeclared? }` → `201 Booking` + **`bookingToken`** si es invitado 🔴 G-01, G-02 | `409 Booking.Seat.AlreadyTaken` (con `takenSeatIds`), `409 Showtime.SalesClosed`, `422 Booking.TooManySeats`, `422 Booking.Seat.AccessibleRequiresDeclaration`, `429` | ＋ |
-| GET | `/bookings/{bookingId}` | T | → `Booking`. Es la consulta de la pantalla de resultado | `404` | ＋ |
-| PUT | `/bookings/{bookingId}/ticket-types` | T | `{ lines: [{ seatId, ticketTypeCode }] }` → **`200 Booking`**, no `204`: la pantalla necesita el precio nuevo | `422 Pricing.TicketType.NotEligibleForClassification`, `422 Booking.MinorRequiresAdult`*, `409 Booking.HoldExpired`* | ＋ |
-| DELETE | `/bookings/{bookingId}` | T | Abandonar y liberar butacas → `204` | `409 Booking.InvalidState`* | ＋ |
-| POST 🔑 | `/bookings/{bookingId}/checkout` | T | `{ customer: { email, fullName, phone? }, termsAccepted, termsVersion, ageNoticeAccepted? }` → `200 { redirectUrl, booking }`. **Sin importe** (RN-PAY-001) 🔴 G-10 | `409 Booking.HoldExpired`*, `422 Booking.AgeNoticeRequired`*, `422 Booking.PaymentAttemptsExhausted`*, `503` | ＋ |
-| POST 🔑 | `/bookings/{bookingId}/cancel` | T | → `202 Booking` | `422 Booking.Cancellation.DeadlinePassed`, `422 Booking.Cancellation.TicketsUsed` | ＋ |
-| POST | `/bookings/lookup` | A | `{ bookingCode, email }` → `200 { booking, bookingToken }`; el token es **solo de lectura** | `404` igual si falla el código o el correo; `429` | ＋ |
-| POST | `/bookings/{bookingId}/cancellation-link` | T | Envía al correo el enlace firmado (RN-USR-003) → `202` | `429` | ＋ |
+| GET | `/cinemas?city=` | `listCinemas` | A | → `[{ id, code, name, city, address, timeZoneId, currency }]` | S2 |
+| GET | `/cinemas/{cinemaId}` | `getCinema` | A | → detalle con horario y salas | S3 |
+| GET | `/cinemas/{cinemaId}/showtimes?date=` | `getCinemaBillboard` | A | → `{ businessDate, timeZoneId, movies: [{ movie, showtimes: [{ id, startsAtLocal, startsAtUtc, auditorium, format, version, fromPrice, onSale, soldOut }] }], nextBusinessDateWithShowtimes }` | S7 |
+| GET | `/movies?search=&genreId=&page=&pageSize=` | `listMovies` | A | → `Page<{ id, slug, localTitle, originalTitle, posterUrl, runtimeMinutes, classification, genres }>` | S5 |
+| GET | `/movies/coming-soon?page=&pageSize=` | `listComingSoonMovies` | A | → igual, con `localReleaseDate` | S5 |
+| GET | `/movies/{movieId}` | `getMovie` | A | → ficha con `slug`, sinopsis, tráiler y reparto | S5 |
+| GET | `/movies/{movieId}/showtimes?cinemaId=&from=&to=` | `listMovieShowtimes` | A | → `[{ businessDate, cinema, showtimes }]`, 14 días como máximo | S7 |
+| GET | `/genres` | `listGenres` | A | → `[{ id, name }]` | S0.3 |
+| GET | `/showtimes/{showtimeId}` | `getShowtime` | A | → película, clasificación, complejo, sala, horarios, versión, `salesStatus` | S7 |
+| GET | `/config/public` | `getPublicConfig` | A | → `{ maxTicketsPerBooking, preventOrphanSeats, guestPhoneRequired, termsVersion, termsUrl, defaultLocale, nowShowingHorizonDays }` | S9 |
 
-- El `lookup` va por **POST** para que el correo no quede en URL, historial ni registros. Necesita límite de peticiones: el código tiene 8 caracteres.
-- Para **cancelar**, el invitado usa el token que llega en ese enlace. El de la compra y el del `lookup` no bastan (RN-USR-003).
-- **Sugerencia:** publicar un único estado `Taken` en lugar de `Held` y `Sold`. La interfaz los muestra igual (HU-03), y así nadie puede vigilar cuándo vence un bloqueo ajeno ni medir las ventas de un competidor.
-- El checkout alojado de pruebas (`FakePaymentGateway`) debe ser una **página real** que redirige de vuelta, con botones "aprobar", "rechazar" y "no responder". Sin ella no se pueden escribir los E2E de pago.
+- "Trasnoche" no necesita un campo propio: se deduce si la fecha de `startsAtLocal` es distinta de `businessDate`.
+- **Solo cuenta el `id`.** La URL es `/peliculas/{slug}-{id}` y el `slug` es decorativo: el `id` son los últimos 36 caracteres (`slugId.slice(-36)`). Cambiar un título no rompe enlaces.
 
-### 5.4 Cuenta (`web` y `backoffice`, H1)
+### 5.3 Compra (`web`)
 
-| Método | Ruta | Acceso | Forma de datos | 03 |
-|---|---|---|---|---|
-| GET | `/me` | S | → `{ userId, fullName, email, permissions: string[], scope: { isGlobal, cinemaIds[] } }` | ＋ |
-| GET | `/me/bookings?status=&page=&pageSize=` | S | → `Page<{ id, bookingCode, status, movieTitle, posterUrl, cinemaName, startsAtUtc, timeZoneId, seatLabels[], total }>` | ＋ |
+| Método | Ruta | Operación | Acceso | Petición → respuesta | Errores que la interfaz trata | Sprint |
+|---|---|---|---|---|---|---|
+| GET | `/showtimes/{showtimeId}/seat-map` | `getSeatMap` | A | → `{ showtimeId, layoutId, version, salesStatus, columns, rows, seats: [{ seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId? }] }`, con `status` `Available` o `Taken` | — | S9 |
+| GET | `/showtimes/{showtimeId}/seat-events` | `subscribeSeatEvents` | A | `text/event-stream`: `seats-changed` con `{ showtimeId, version, changes: [{ seatId, status }] }`, y `ping` cada 20 s | `429`: seguir con la consulta periódica | S10 |
+| POST 🔑 | `/bookings` | `holdSeats` | A | `{ showtimeId, seatIds[], accessibilityDeclared? }` → `201 { booking, bookingToken? }`. El invitado que ya tiene un token lo envía, para sustituir su bloqueo | `409 Booking.Seat.AlreadyTaken` (con `takenSeatIds[]`), `409 Showtime.SalesClosed`, `422 Booking.TooManySeats`, `422 Booking.Seat.AccessibleRequiresDeclaration`, `422 Booking.Seat.CompanionWithoutWheelchair`, `422 Booking.Seat.Unknown` (recargar el mapa), `429` | S8 |
+| GET | `/bookings/{bookingId}` | `getBooking` | T | → `Booking`. Es la consulta de la pantalla de resultado | `404 Booking.NotFound` | S8 |
+| PUT | `/bookings/{bookingId}/ticket-types` | `changeTicketTypes` | T | `{ lines: [{ seatId, ticketTypeCode }] }` → `200 Booking` con el precio nuevo | `409 Booking.HoldExpired`, `409 Booking.InvalidState`, `422 Pricing.TicketType.NotEligibleForClassification`, `422 Booking.MinorRequiresAdult` | S9 |
+| DELETE | `/bookings/{bookingId}` | `abandonBooking` | T | Abandonar y liberar butacas → `204` | `409 Booking.InvalidState` | S9 |
+| POST 🔑 | `/bookings/{bookingId}/checkout` | `startCheckout` | T | `{ customer: { email, fullName?, phone? }, termsAccepted, termsVersion, ageNoticeAccepted?, marketingConsent? }` → `200 { redirectUrl, booking }`. **Sin importe** (RN-PAY-001) | `409 Booking.HoldExpired`, `409 Booking.PaymentInProgress`, `422 Booking.PaymentAttemptsExhausted`, `422 Booking.AgeNoticeRequired`, `422 Booking.TermsRequired`, `503 Payment.GatewayUnavailable` | S10 |
+| POST | `/bookings/{bookingId}/checkout/cancel` | `cancelCheckout` | T | El cliente volvió atrás desde la pasarela → `200 Booking`, otra vez en `Held` | `409 Payment.AlreadyProcessed`, `409 Booking.HoldExpired` | S10 |
+| POST | `/bookings/lookup` | `lookupBooking` | A | `{ bookingCode, email }` → `200 { booking, bookingToken }`; el token es de **solo lectura** y dura 1 hora | `404 Booking.NotFound`, igual si falla el código o el correo; `429` | S13 |
+| POST | `/bookings/{bookingId}/cancellation-link` | `requestCancellationLink` | T (invitado) | Envía al correo el enlace firmado, válido 30 minutos → `202` | `409 Booking.InvalidState`, `429` | S14 |
+| POST 🔑 | `/bookings/{bookingId}/cancel` | `cancelBooking` | S, o invitado con el token del enlace | → `202 Booking`, con el importe en `cancellation.refundAmount` | `403 Booking.CancellationLinkRequired`, `422 Booking.Cancellation.DeadlinePassed`, `422 Booking.Cancellation.Disabled`, `409 Booking.Cancellation.TicketsUsed` | S14 |
+
+- **Una sola cabecera, tres ámbitos.** `X-Booking-Token` lleva el token de compra, el de consulta o el del enlace de cancelación. Con un token que no sea el del enlace, cancelar responde `403 Booking.CancellationLinkRequired`: la interfaz ofrece entonces "Enviarme el enlace".
+- La pantalla de pago simulada es `/dev/fake-gateway/{sessionId}`, con los resultados `succeed`, `fail`, `succeed-late`, `duplicate` y `no-answer`. Es lo que usan los E2E de pago.
+
+### 5.4 Cuenta (`web` y `backoffice`)
+
+| Método | Ruta | Operación | Acceso | Forma de datos | Sprint |
+|---|---|---|---|---|---|
+| GET | `/me` | `getMe` | S | → `{ userId, fullName, email, emailVerified, phone, roles[], permissions[], scope: { isGlobal, cinemaIds[] } }`. El menú se decide con `permissions` | S1 |
+| PUT | `/me` | `updateMe` | S | `{ fullName, phone? }` → `204` | S1 |
+| PUT | `/me/consents` | `updateMyConsents` | S | `{ type, textVersion, granted }` → `204` | S10 |
+| GET | `/me/bookings?period=upcoming&page=&pageSize=` | `listMyBookings` | S | `period`: `upcoming` o `past` → `Page<{ id, bookingCode, status, movieTitle, posterUrl, cinemaName, startsAtUtc, startsAtLocal, timeZoneId, seatLabels[], total }>` | S13 |
 
 El registro, la contraseña y la verificación del correo ocurren en las páginas de Keycloak. No hacen falta endpoints ni formularios propios, solo un tema visual.
 
-### 5.5 Puerta (`door`, H6)
+### 5.5 Puerta (`door`)
 
-| Método | Ruta | Acceso | Forma de datos | 03 |
-|---|---|---|---|---|
-| POST 🔑 | `/check-ins` | P `bookings.checkin` | `{ token, gate, deviceId }` → **`200`** `{ result, seatLabel?, auditoriumName?, movieTitle?, startsAtLocal?, notices: string[], firstUse?: { atUtc, gate } }` 🔴 G-03 | ＋ |
-| POST 🔑 | `/check-ins/manual` | P | `{ bookingCode, seatLabel, gate, deviceId }` → igual. Para pantallas rotas | ＋ |
-| GET | `/check-ins/showtimes?cinemaId=&date=` | P | → `[{ showtimeId, movieTitle, auditoriumName, startsAtLocal, sold, checkedIn }]` | ＋ |
+| Método | Ruta | Operación | Acceso | Forma de datos | Sprint |
+|---|---|---|---|---|---|
+| POST 🔑 | `/check-ins` | `checkInTicket` | P `bookings.checkin` | `{ token, cinemaId, gate?, deviceId? }` → `200 { result, seatLabel, auditoriumName, movieTitle, startsAtLocal, notices[], firstUse }` | S13 |
+| POST 🔑 | `/check-ins/manual` | `checkInManually` | P `bookings.checkin` | `{ bookingCode, seatLabel, cinemaId, gate?, deviceId? }` → igual. Para pantallas rotas | S13 |
+| GET | `/check-ins/showtimes?cinemaId=&date=` | `listCheckInShowtimes` | P `bookings.checkin` | → `[{ showtimeId, movieTitle, auditoriumName, startsAtLocal, sold, checkedIn }]` | S13 |
 
-`result` es uno de `Valid`, `AlreadyUsed`, `OutsideWindow`, `OtherCinema`, `Voided` o `NotFound`.
-
-- **`200` incluso si se rechaza la entrada:** la petición funcionó y quedó registrada (RN-TKT-008). Así un error HTTP significa solo "no se pudo comprobar", y la pantalla nunca confunde un fallo de red con un boleto falso.
-- El token viaja en el cuerpo, nunca en la URL.
+- `result` es uno de `Valid`, `AlreadyUsed`, `OutsideWindow`, `OtherCinema`, `Voided` o `NotFound`.
+- `notices` trae códigos, y el texto lo pone la app: `CheckId` es "Pedir documento" y `CheckAge`, "Verificar edad".
+- **`cinemaId` es obligatorio.** Quien trabaja en varios complejos elige el suyo al empezar el turno; con uno solo, se toma de `scope.cinemaIds`.
+- **`200` incluso si se rechaza la entrada.** Un error HTTP significa solo "no se pudo comprobar", y la pantalla nunca confunde un fallo de red con un boleto falso.
+- **Una `Idempotency-Key` por escaneo.** Si se pierde la respuesta, el reintento con la misma clave repite `Valid`. Con otra clave saldría "YA UTILIZADO" para alguien que pagó.
 
 ### 5.6 Backoffice
 
-03 ya define casi todo lo necesario. Aquí constan las rutas que usará cada pantalla y lo que falta.
-
-| Método | Ruta (`/admin/...`) | Forma de datos, resumida | Hito | 03 |
+| Método | Ruta (`/admin/...`) | Operación | Forma de datos, resumida | Sprint |
 |---|---|---|---|---|
-| GET · POST | `/movies` | Lista paginada con `status` y `missingToPublish[]` · alta → `201` | H1 | ✓ |
-| GET · PUT `If-Match` · DELETE | `/movies/{movieId}` | Detalle · edición → `204` · solo borradores | H1 | ✓ |
-| PUT | `/movies/{movieId}/genres` · `/cast` · `/runtime` | Reemplazan la lista o la duración → `204` | H1 | ✓ |
-| POST | `/movies/{movieId}/publish` · `/archive` · `/restore` | → `204`; `422 Movie.Publish.Incomplete` con `missingFields[]` | H1 | ✓ |
-| GET · POST · PUT | `/genres`, `/genres/{genreId}`, `/activate`, `/deactivate` | `{ name }` | H1 | ✓ |
-| GET | `/classifications` | Catálogo del sistema configurado | H1 | ✓ |
-| GET · POST | `/cinemas` | Lista según el alcance · alta | H1 | ✓ |
-| GET · PUT `If-Match` | `/cinemas/{cinemaId}`, `/operating-hours` | Datos, parámetros y horario | H1 | ✓ |
-| GET · POST | `/cinemas/{cinemaId}/auditoriums` | Salas con capacidad y estado | H1 | ✓ |
-| POST · DELETE | `/auditoriums/{auditoriumId}/maintenance` | → `{ id, conflictingShowtimes[] }` | H1 | ✓ |
-| POST | `/auditoriums/{auditoriumId}/layouts` | Desde cero o copia → `201` borrador | H1 | ✓ |
-| GET · PUT `If-Match` | `/layouts/{layoutId}`, `/layouts/{layoutId}/seats` | Butacas con `gridX`, `gridY`, `seatType`, `pairedSeatId?`. Errores **con `seatIds[]`**, para marcarlos en el editor | H1 | ✓+ |
-| POST | `/layouts/{layoutId}/publish` | → `204`; `422 SeatLayout.WheelchairWithoutCompanion` | H1 | ✓ |
-| GET | `/cinemas/{cinemaId}/schedule?from=&to=` | Parrilla por sala con limpieza y mantenimientos | H2 | ✓ |
-| POST · GET · PUT · DELETE | `/showtimes`, `/showtimes/{showtimeId}` | Alta y edición; `409 Showtime.Overlap` con `conflictingShowtimeId` | H2 | ✓ |
-| POST | `/showtimes/{showtimeId}/publish` · `/cancel` | Cancelar: `{ reason, notes? }` → `202` | H2, H7 | ✓ |
-| GET | `/showtimes/{showtimeId}/cancellation-impact` | → `{ bookings, tickets, refundTotal }`. Para la confirmación: "Se reembolsarán 84 boletos, $2.310.000" | H7 | ＋ |
-| GET | `/showtimes/conflicts?cinemaId=` | Funciones que revisar | H2 | ✓ |
-| GET · PUT | `/ticket-types`, `/cinemas/{cinemaId}/day-parts`, `/cinemas/{cinemaId}/fee-policy` | Configuración de tarifas | H3 | ✓ |
-| GET · POST · PUT · DELETE | `/cinemas/{cinemaId}/price-lists`, `/price-lists/{priceListId}` | Tarifario con reglas; publicar aparte | H3 | ✓ |
-| POST | `/pricing/simulate` | Cotización con la regla aplicada en cada paso | H3 | ✓ |
-| POST · DELETE | `/showtimes/{showtimeId}/seat-blocks` | `{ seatIds[], reason }` | H4 | ＋ |
-| GET | `/bookings?search=&showtimeId=&status=&page=` | Busca por código o correo → página | H5 | ＋ |
-| GET | `/bookings/{bookingId}` | `Booking` + `timeline[]` y `payments[]` | H5 | ＋ |
-| POST 🔑 | `/bookings/{bookingId}/refunds` | `{ reason }` → `202` | H7 | ＋ |
-| GET | `/refunds?status=RefundFailed&page=` | Cola de reembolsos que atender a mano | H7 | ＋ |
-| GET · PUT | `/users?search=`, `/users/{userId}/roles` | `{ roles[], cinemaIds[] }` | H1 | ＋ |
-| GET | `/audit-log?entity=&entityId=&page=` | `{ occurredAt, actorName, action, before, after }` | H2 | ＋ |
+| GET · POST | `/movies` | `adminListMovies` · `createMovie` | Lista paginada con `status` y `missingToPublish[]` · alta → `201` | S0.3 |
+| GET · PUT `If-Match` · DELETE | `/movies/{movieId}` | `adminGetMovie` · `updateMovie` · `deleteMovieDraft` | Detalle con `version` · edición → `204` · solo borradores | S0.3 |
+| PUT | `/movies/{movieId}/genres` · `/cast` · `/runtime` | `replaceMovieGenres` · `replaceMovieCast` · `changeMovieRuntime` | Reemplazan la lista o la duración → `204` | S0.4 · `/runtime`, S7 |
+| POST | `/movies/{movieId}/publish` · `/archive` · `/restore` | `publishMovie` · `archiveMovie` · `restoreMovie` | → `204`; `422 Movie.Publish.Incomplete` con `missingFields[]` | S0.4 · archivar con funciones futuras, S14 |
+| GET · POST | `/genres` | `adminListGenres` · `createGenre` | `{ name }` | S0.3 |
+| PUT · POST | `/genres/{genreId}` · `/activate` · `/deactivate` | `updateGenre` · `activateGenre` · `deactivateGenre` | → `204` | S0.3 |
+| GET | `/classifications` | `listClassifications` | Catálogo del sistema configurado | S0.4 |
+| GET · POST | `/cinemas` | `adminListCinemas` · `createCinema` | Lista según el alcance · alta, solo `Admin` | S2 |
+| GET · PUT `If-Match` | `/cinemas/{cinemaId}` | `adminGetCinema` · `updateCinema` | Datos, parámetros y `version` | S2 |
+| PUT | `/cinemas/{cinemaId}/operating-hours` | `replaceOperatingHours` | `{ days: [{ dayOfWeek, opensAt, closesAt }] }` | S2 |
+| GET · POST | `/cinemas/{cinemaId}/auditoriums` | `listAuditoriums` · `createAuditorium` | Salas con capacidad y estado | S3 |
+| GET · PUT | `/auditoriums/{auditoriumId}` | `getAuditorium` · `updateAuditorium` | Detalle, versiones de layout y mantenimientos | S3 |
+| POST | `/auditoriums/{auditoriumId}/maintenance` | `addMaintenance` | → `201 { id, conflictingShowtimes[] }` | S3 |
+| POST | `/auditoriums/{auditoriumId}/layouts` | `createLayout` | `{ rows, seatsPerRow, aisleAfter[] }` o `{ copyFromLayoutId }` → `201` borrador con la rejilla | S3 |
+| GET | `/layouts/{layoutId}` | `getLayout` | → `{ id, auditoriumId, layoutNumber, status, capacity, columns, rows, version, seats[] }` | S3 |
+| PUT `If-Match` | `/layouts/{layoutId}/seats` | `replaceLayoutSeats` | `{ seats: [{ seatId, rowLabel, number, gridX, gridY, seatType, pairedSeatId? }] }` → `204`. Errores con `seatIds[]`, para marcarlos | S3 |
+| POST · DELETE | `/layouts/{layoutId}/publish` · `/layouts/{layoutId}` | `publishLayout` · `deleteLayoutDraft` | → `204`; `422 SeatLayout.WheelchairWithoutCompanion` con `seatIds[]` | S3 |
+| GET | `/cinemas/{cinemaId}/schedule?from=&to=` | `getCinemaSchedule` | Parrilla por sala con limpieza y mantenimientos | S5 |
+| POST | `/showtimes` | `createShowtime` | Borrador → `201`; `409 Showtime.Overlap` con `conflictingShowtimeId` | S5 |
+| GET · PUT `If-Match` · DELETE | `/showtimes/{showtimeId}` | `adminGetShowtime` · `updateShowtime` · `deleteShowtimeDraft` | Detalle con `hasSales` y `version` | S5 |
+| POST | `/showtimes/{showtimeId}/publish` | `publishShowtime` | → `204`; `422 Showtime.NoApplicablePrice`, `422 Showtime.NoPublishedLayout` | S7 |
+| GET | `/showtimes/conflicts?cinemaId=` | `listShowtimeConflicts` | Funciones que revisar | S7 |
+| POST | `/showtimes/{showtimeId}/cancel` | `cancelShowtime` | `{ reason, notes? }` → `202`. Con ventas, solo `CinemaManager`: `403 Showtime.Cancel.RequiresManager` | S7 sin ventas, S14 con ventas |
+| GET | `/showtimes/{showtimeId}/cancellation-impact` | `getCancellationImpact` | → `{ bookings, tickets, refundTotal }`. Para confirmar: "Se reembolsarán 84 boletos, $2.310.000" | S14 |
+| GET · PUT | `/ticket-types` · `/ticket-types/{code}` | `listTicketTypes` · `upsertTicketType` | `{ name, minAge?, maxAge?, requiresId, isActive }` | S5 |
+| GET · POST | `/cinemas/{cinemaId}/price-lists` | `listPriceLists` · `createPriceList` | Versiones con vigencia · borrador nuevo o copia | S5 |
+| GET · PUT `If-Match` · DELETE | `/price-lists/{priceListId}` | `getPriceList` · `updatePriceList` · `deletePriceListDraft` | Tarifario con reglas y `version` | S6 |
+| POST | `/price-lists/{priceListId}/publish` | `publishPriceList` | → `204`; `422 PriceList.AmbiguousRules`, `422 PriceList.MissingAdultPrice` | S6 |
+| GET · PUT | `/cinemas/{cinemaId}/day-parts` | `getDayParts` · `replaceDayParts` | `{ dayParts: [{ name, from, to }] }` | S6 |
+| GET · PUT | `/cinemas/{cinemaId}/fee-policy` | `getFeePolicy` · `updateFeePolicy` | `{ mode, amount, refundableOnCustomerCancel }` | S6 |
+| GET · POST | `/tax-policies` | `listTaxPolicies` · `createTaxPolicy` | `{ countryCode, appliesTo, rate, includedInPrice, validFrom }` | S6 |
+| POST | `/pricing/simulate` | `simulatePricing` | Cotización con la regla aplicada en cada paso | S6 |
+| GET | `/showtimes/{showtimeId}/seat-map` | `adminGetSeatMap` | El mapa con `Available`, `Held`, `Sold` y `Blocked` (con motivo) | ver nota |
+| POST | `/showtimes/{showtimeId}/seat-blocks` · `/seat-blocks/release` | `blockSeats` · `releaseBlockedSeats` | `{ seatIds[], reason }` · `{ seatIds[] }` → `204` | S12 |
+| GET | `/bookings?search=&cinemaId=&showtimeId=&status=&page=&pageSize=` | `adminListBookings` | Busca por código o correo → página. El correo llega enmascarado según el rol | ver nota |
+| GET | `/bookings/{bookingId}` | `adminGetBooking` | → `{ booking, timeline[], payments[], checkInAttempts[] }` | ver nota |
+| GET | `/payments` · `/payments/{paymentId}` | `adminListPayments` · `adminGetPayment` | Página · detalle con reembolsos y avisos | S16 |
+| GET | `/refunds?status=ManualReview&page=&pageSize=` | `listRefunds` | Bandeja de Finanzas | S16 |
+| POST | `/refunds/{refundId}/retry` · `/resolve` | `retryRefund` · `resolveRefund` | → `202` · `{ providerRefundId?, notes }` → `204` | S16 |
+| GET | `/users?search=&role=&cinemaId=&page=&pageSize=` | `adminListUsers` | → página | S2 |
+| GET | `/users/{userId}` | `adminGetUser` | Detalle con `assignments: [{ role, cinemaId? }]` y `version` | S2 |
+| PUT `If-Match` | `/users/{userId}/roles` | `replaceUserRoles` | `{ assignments: [{ role, cinemaId? }] }` → `204`. Cada rol lleva su complejo | S2 |
+| GET | `/audit-log?module=&entity=&entityId=&actorId=&from=&to=&page=&pageSize=` | `listAuditLog` | → página de `{ occurredAtUtc, actorName, module, entity, entityId, action, before, after }` | S2 |
+| GET · POST | `/notifications` · `/notifications/{notificationId}/retry` | `adminListNotifications` · `retryNotification` | Correos fallidos y su reenvío | S15 |
+
+- **Nota:** 03 define estas tres operaciones, pero ninguna historia de su §8 las menciona. La pantalla de reservas las necesita en F8. Hay que asignarlas, como muy tarde, en S12.
+- **El reembolso manual de una reserva es F2** (RN-PAY-018). En el MVP los reembolsos son automáticos, y Finanzas atiende los que quedan en `ManualReview`. No hay botón "Reembolsar" en la ficha de la reserva.
+- Las operaciones de menos uso (cerrar o reabrir un complejo, dar de baja una sala, quitar un mantenimiento, `acknowledgeRuntimeChange`, `syncPayment`) están en 03 §4 y no cambian ninguna decisión de esta parte.
 
 ### 5.7 Requisitos generales
 
-1. **Todos los códigos de respuesta declarados en OpenAPI**, también los errores. Lo que no se declara, orval no lo tipa.
-2. **`operationId` estable y legible** (`holdSeats`, `getSeatMap`). De ahí sale el nombre de cada *hook*: si cambia, se rompe el código del frontend. Los dos backends deben usar los mismos.
-3. **Enumeraciones como texto**, con sus valores en el esquema.
-4. **`required` y `nullable` correctos.** Un esquema con todo opcional llena la interfaz de comprobaciones inútiles.
-5. **CORS** con orígenes explícitos, y estas cabeceras 🔴 G-07:
+03 §3.2 los recoge todos. Los que más afectan al cliente generado:
 
-```text
-Access-Control-Allow-Headers:  Authorization, Content-Type, Idempotency-Key, If-Match, X-Booking-Token
-Access-Control-Expose-Headers: ETag, Location, Retry-After
-```
+1. **Todas las respuestas declaradas en OpenAPI**, también los errores. Lo que no se declara, orval no lo tipa.
+2. **`operationId` fijo.** Si cambia, se rompe el código del frontend. Un test de contrato del backend lo vigila.
+3. **Enumeraciones como texto**, y `required` y `nullable` correctos. Un esquema con todo opcional llena la interfaz de comprobaciones inútiles.
+4. **`Idempotency-Key`, `If-Match` y `X-Booking-Token` declarados como parámetros de cabecera.** Si no, orval no los incluye en los tipos.
+5. **CORS solo en local.** En producción, la API se sirve en el mismo origen que cada app (06 §4.3), así que `VITE_API_URL` queda vacía. En desarrollo hacen falta los tres orígenes y las cabeceras de 03 §3.2.
+6. **`429`** no trae una acción distinta según el caso: se respeta `Retry-After` y se avisa. En `lookup` y en el enlace de cancelación, el límite es de 5 cada 15 minutos.
 
-6. `Cache-Control: no-cache` junto al `ETag` en el mapa. El navegador revalida solo y no hay que programar nada en el cliente.
+### 5.8 Huecos resueltos
 
-### 5.8 Huecos por resolver con el backend
+Los diez que planteó la primera versión de este documento. 03 §4.13 los responde uno a uno.
 
-| # | Hueco | Por qué importa | Propuesta | Antes de |
-|---|---|---|---|---|
-| **G-01** | **Identidad del invitado.** 03 define `X-Booking-Token`, pero en el primer `POST /bookings` el invitado aún no tiene ninguno | Sin ella no se puede aplicar "una reserva `Held` por función" (RN-RES-008) a invitados | La respuesta incluye `bookingToken`. En el siguiente `POST /bookings`, el cliente lo envía y el servidor sustituye esa reserva. Se guarda en `sessionStorage`, porque hay que recuperarlo al volver de la pasarela | H4 |
-| **G-02** | **Sustituir un bloqueo propio.** El cliente tiene F11 y F12, vuelve atrás y pide F11, F12 y F13 | Si el servidor trata sus propias butacas como ocupadas, responde `409` contra sí mismo | Liberar y adquirir en la misma transacción. Si la nueva selección falla, **se conserva la anterior** | H4 |
-| **G-03** | **Check-in sin idempotencia.** RN-RES-029 no lo incluye | Si se pierde la respuesta y la app reintenta, un boleto válido aparece como "YA UTILIZADO" y se niega la entrada a alguien que pagó | `Idempotency-Key` por escaneo: el reintento repite "VÁLIDO" | H6 |
-| **G-04** | **Geometría del mapa.** El snapshot de 02 solo trae `seatId` y `status` | No se puede dibujar la sala | Respuesta combinada (§3.1) | H4 |
-| **G-05** | **SignalR o SSE** | SignalR ata el frontend a .NET | SSE en los dos backends, y consulta periódica como base | H4 |
-| **G-06** | **Hora del servidor** | Un reloj de cliente desajustado muestra un contador falso | `serverTimeUtc` en `Booking` | H4 |
-| **G-07** | **Cabeceras CORS** | Sin permitirlas, el navegador bloquea la petición; sin exponerlas, el código no puede leer `ETag` ni `Retry-After` | Lista de §5.7 | H1 |
-| **G-08** | **`ETag` en el backoffice** | El cliente generado devuelve solo el cuerpo, y `PUT` exige `If-Match` | Repetir la versión en el cuerpo (`version`) y aceptar `If-Match: "{version}"` | H1 |
-| **G-09** | **Parámetros públicos** | El máximo de boletos o la versión de los términos acabarían copiados en el código | `GET /config/public` | H4 |
-| **G-10** | **URL de retorno del pago** | Si la envía el navegador, permite redirigir a sitios ajenos | La construye el servidor a partir de su configuración: `{webBaseUrl}/reservas/{bookingId}/resultado` | H5 |
+| # | Necesidad | Solución | En 03 |
+|---|---|---|---|
+| **G-01** | Identificar al invitado | `X-Booking-Token` firmado, con ámbitos `purchase`, `read` y `cancel`. Se guarda en `localStorage` | [§4.5.4](03-plan-implementacion-dotnet.md#454-cómo-se-identifica-un-invitado) |
+| **G-02** | Ampliar la selección sin chocar con uno mismo | Misma transacción; si falla, se conserva el bloqueo anterior | [§4.5.3](03-plan-implementacion-dotnet.md#453-el-hold-paso-a-paso) |
+| **G-03** | Que un reintento en la puerta no anule un boleto válido | La clave se guarda en la misma transacción que marca el boleto | [§4.5.6](03-plan-implementacion-dotnet.md#456-endpoints-de-personal) |
+| **G-04** | Geometría del mapa | Una sola respuesta con posiciones y estado | [§4.5.5](03-plan-implementacion-dotnet.md#455-endpoints-del-cliente) |
+| **G-05** | Canal en vivo que sirva para .NET y Java | SSE, con consulta periódica como base | [§4.5.7](03-plan-implementacion-dotnet.md#457-mapa-en-vivo-eventos-tareas-y-configuración) |
+| **G-06** | Hora del servidor para el contador | `serverTimeUtc` en `Booking` | [§4.5.5](03-plan-implementacion-dotnet.md#455-endpoints-del-cliente) |
+| **G-07** | Cabeceras CORS | Lista exacta, solo si la web va en otro origen | [§3.2](03-plan-implementacion-dotnet.md#32-contrato-http-adr-004) |
+| **G-08** | Leer la versión para `If-Match` | `version` en el cuerpo del detalle | [§3.2](03-plan-implementacion-dotnet.md#32-contrato-http-adr-004) |
+| **G-09** | Parámetros públicos | `GET /config/public` | [§4.9](03-plan-implementacion-dotnet.md#49-plataforma) |
+| **G-10** | URL de retorno segura | La construye el servidor: `/reservas/{bookingId}/resultado` | [§4.5.5](03-plan-implementacion-dotnet.md#455-endpoints-del-cliente) |
 
 ---
 
@@ -1002,37 +1079,41 @@ axe detecta solo una parte de los problemas. Antes de publicar, haz una compra c
 | Riesgo | Medida |
 |---|---|
 | XSS | React escapa por defecto. Prohibir `dangerouslySetInnerHTML` con lint. Las URL de tráiler y póster se validan en el servidor: solo `https` y dominios permitidos |
-| Robo de tokens | OIDC en memoria. `bookingToken` en `sessionStorage`: es un riesgo aceptado, porque solo da acceso a una reserva y caduca. BFF para el backoffice antes de producción |
+| Robo de tokens | OIDC en memoria. `bookingToken` en `localStorage`: es un riesgo aceptado, porque solo da acceso a una reserva, caduca, y con él no se puede cancelar. BFF para el backoffice antes de producción |
 | CSP | Ver abajo. Primero en modo `Report-Only` |
 | Suplantación de clics | `frame-ancestors 'none'` |
-| Manipular el precio | El importe nunca sale del navegador (RN-PAY-001) |
+| Manipular el precio | El navegador nunca envía el importe (RN-PAY-001) |
 | Retorno de pago falso | La URL no confirma nada (§4.4) |
 | Fuga del QR | Se dibuja en el navegador (`qrcode.react` 📦). Nunca con un servicio externo, ni en registros o analítica |
 | Dependencias | Lockfile, `pnpm audit` en CI y actualizaciones agrupadas con Dependabot |
 | Secretos | Todo lo que empieza por `VITE_` **acaba en el navegador**. Ahí no va ningún secreto |
 
-Punto de partida para `web`, sin probar 🔶:
+**CSP: la pone Caddy (06 §4.3). ¿Basta `script-src 'self'` para `web` y `backoffice`? Sí. Lo que no basta son otras dos directivas.**
 
-```text
-default-src 'self';
-script-src 'self';
-style-src 'self';
-img-src 'self' https://cdn.ejemplo.com data:;
-connect-src 'self' https://api.ejemplo.com https://auth.ejemplo.com;
-frame-src https://auth.ejemplo.com;
-frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'
-```
+Serví el build de Vite con la política exacta de 06 y lo abrí en Chromium ✅. La página usaba TanStack Router y Query, Zod, `Select` y `Dialog` de Radix, sonner y `qrcode.react`.
 
-`frame-src` incluye tráileres si se incrustan, por ejemplo `https://www.youtube-nocookie.com`. Algunos componentes insertan estilos y pueden exigir ajustar `style-src`. En `door`, el lector de QR puede necesitar `'wasm-unsafe-eval'`.
+| Directiva de 06 | ¿Basta? | Qué ocurrió | Qué hacer |
+|---|---|---|---|
+| `script-src 'self'` | **Sí** | Vite no genera scripts en línea. Zod prueba si puede usar `eval`; el navegador lo impide y Zod sigue funcionando, pero queda un aviso en el informe | Llamar a `z.config({ jitless: true })` al arrancar. Con eso, ningún aviso |
+| `style-src 'self'` | **No** | sonner y el `Select` de Radix insertan etiquetas `<style>`, y se bloquean: los avisos de sonner salen sin estilo y sin flotar (`position: static`). El atributo `style={{…}}` de React sí funciona | `style-src 'self' 'unsafe-inline'`. Con eso, ninguna infracción |
+| `frame-src https://auth.…` y `frame-ancestors 'none'` | **No**, si la sesión se recupera con un `iframe` (§2.6) | El `iframe` de Keycloak termina en una página de la propia app, y las dos directivas la bloquean | `frame-src 'self' https://auth.…`, y `frame-ancestors 'self'` **solo** en `/silent-callback.html` |
+| `connect-src`, `img-src`, `form-action` | Sí | La API y el SSE van en el mismo origen. A la pasarela se va con `location.assign`, que `form-action` no limita | Añadir el dominio de Sentry a `connect-src` cuando se instale |
+
+- **Por qué aceptar `'unsafe-inline'` en estilos:** permite como mucho alterar el aspecto, no ejecutar código. La alternativa es un `nonce` distinto por respuesta, y exige generar `index.html` en cada petición en lugar de servir un archivo.
+- La prueba del `iframe` usó un servidor que imitaba la redirección de Keycloak, no un Keycloak real. Corregir solo `frame-src` no basta: seguía bloqueado hasta cambiar también `frame-ancestors`.
+- **Tráileres:** en el MVP, un enlace que abre YouTube en otra pestaña. Incrustarlos exige añadir `https://www.youtube-nocookie.com` a `frame-src`.
+- **`door`** necesita los mismos cambios, además del `'wasm-unsafe-eval'` que 06 ya incluye.
+- No uses `@vitejs/plugin-legacy`: añade scripts en línea.
 
 ### 6.6 App de puerta
 
 - **PWA instalable** con `vite-plugin-pwa` 📦 2.0.0. En el MVP solo cachea la interfaz; **valida siempre en línea** (sin conexión es F3, RN-TKT-012).
 - **Lectura del QR:** la API nativa `BarcodeDetector` no está en todos los navegadores, en particular en iOS 🔶. `barcode-detector` 📦 3.2.6 ofrece la misma API sobre WebAssembly. Sirve el archivo `.wasm` desde tu dominio, no desde una CDN ajena.
 - La cámara exige HTTPS. Para probar en un móvil hace falta un túnel o el entorno de *staging*.
+- **Elegir el complejo al empezar el turno**, porque `cinemaId` es obligatorio en cada validación. La puerta se guarda en el dispositivo.
 - Ignorar el mismo código durante unos 3 segundos: la cámara lee varias veces por segundo.
 - Pantalla siempre encendida con la API *Wake Lock*, y linterna si el dispositivo lo permite.
-- **Haz una prueba de un día con un teléfono real al empezar H6**, antes de diseñar el resto. Es el mayor riesgo técnico de esta app.
+- **Haz una prueba de un día con un teléfono real al empezar F7**, antes de diseñar el resto. Es el mayor riesgo técnico de esta app.
 
 ### 6.7 Analítica y errores
 
@@ -1062,15 +1143,15 @@ El grueso va en **componente**. Los E2E son pocos, porque son lentos y frágiles
 
 ### 7.2 Recorridos E2E
 
-| # | Recorrido | Hito |
+| # | Recorrido | Posible desde |
 |---|---|---|
-| 1 | Compra feliz como invitado: cartelera → butacas → pago aprobado → QR en pantalla | H6 |
-| 2 | **Carrera:** dos contextos de navegador piden la misma butaca. Uno sigue; el otro ve el aviso y conserva el resto | H4 |
-| 3 | **Vencimiento** del bloqueo: mensaje, vuelta al mapa y butacas libres para otro | H4 |
-| 4 | Pago rechazado, y reintento aprobado | H5 |
-| 5 | Recarga y botón Atrás en la pantalla de resultado: un solo cobro | H5 |
-| 6 | Doble escaneo en puerta: válido y luego "ya utilizado" | H6 |
-| 7 | El gerente cancela una función con ventas: la reserva pasa a reembolso | H7 |
+| 1 | Compra feliz como invitado: cartelera → butacas → pago aprobado → QR en pantalla | S11 |
+| 2 | **Carrera:** dos contextos de navegador piden la misma butaca. Uno sigue; el otro ve el aviso y conserva el resto | S9 |
+| 3 | **Vencimiento** del bloqueo: mensaje, vuelta al mapa y butacas libres para otro | S9 |
+| 4 | Pago rechazado, y reintento aprobado | S11 |
+| 5 | Recarga en la pantalla de resultado, y Atrás desde la pasarela: un solo cobro | S11 |
+| 6 | Doble escaneo en puerta: válido y luego "ya utilizado". Y el mismo escaneo repetido tras un corte: sigue siendo válido | S13 |
+| 7 | El gerente cancela una función con ventas: la reserva pasa a reembolso | S14 |
 
 - Para el vencimiento, el reloj de Playwright (`page.clock`) solo mueve el navegador. El servidor sigue a su ritmo: hay que levantar el backend de pruebas con un `HoldTtlMinutes` corto, y probar los avisos del contador en el nivel de componente.
 - Para la carrera, usa dos `browser.newContext()`. Dos pestañas del mismo contexto comparten sesión, y RN-RES-008 haría que la segunda sustituyera a la primera.
@@ -1093,29 +1174,35 @@ El grueso va en **componente**. Los E2E son pocos, porque son lentos y frágiles
 | Cartelera, detalle, tablas y formularios | Validaciones de solape y precios |
 | Mapa de butacas, selección, contador, conflicto simulado | Carrera real entre dos usuarios |
 | Todas las pantallas del pago | Webhook, pago tardío, reembolso |
+| Avisos por SSE, con un servidor simulado | SSE a través de Caddy |
 
-La condición es **acordar primero un borrador del OpenAPI**. Se escribe a mano en `docs/api/openapi.json` a partir de §5, y el documento que genera el backend lo sustituye módulo a módulo.
+El contrato ya está cerrado en 03 §4. Falta pasarlo a un archivo: se escribe a mano `docs/api/openapi.json` con las operaciones de 03 §4.12, módulo a módulo, y el documento que genera el backend lo sustituye en cuanto existe.
 
 ### 8.2 Sprints
 
-Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de velocidad**: recalcula al terminar F2. La numeración F es propia del frontend.
+Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de velocidad**: recalcula al terminar F2. Las fases F son propias del frontend, y las S, de 03.
 
-| Sprint | Entrega | Horas | Requiere |
+**Cómo leer la última columna:** es el sprint de 03 §6.3 que tiene que haber **terminado** para trabajar contra la API real. Con mocks se puede empezar antes.
+
+| Fase | Entrega | Horas | Contra la API real, al cerrar |
 |---|---|---|---|
-| **F0** Cimientos | Monorepo, lint, CI, cliente generado desde el borrador, tokens, inicio de sesión con Keycloak, estructura de `web` y `backoffice` | 35 | Borrador de OpenAPI, Keycloak |
-| **F1** Backoffice: catálogo | Películas con lista de comprobación de publicación, géneros, complejos y salas, permisos desde `/me` | 50 | H1 |
-| **F2** Editor de layout | Cuadrícula, pinceles por tipo, validación, versiones. Nace `packages/seat-map` | 35 | H1 |
-| **F3** Cartelera y programación | Cartelera por cine y fecha con trasnoche, detalle, próximos estrenos. Parrilla y formulario de funciones | 60 | H2 |
-| **F4** Tarifas | Tarifario, reglas, simulador. "Precio desde" en la cartelera | 35 | H3 |
-| **F5** Butacas | Mapa, bloqueo, contador, conflictos, consulta periódica y después SSE. E2E 2 y 3 | 60 | H4 |
-| **F6** Compra | Boletos, datos, pasarela simulada, resultado, QR en pantalla, consulta de invitado. E2E 1, 4 y 5 | 50 | H5, H6 |
-| **F7** Puerta | Prueba de cámara, escaneo, resultados, código manual, contador. E2E 6 | 35 | H6 |
-| **F8** Operación | Cancelación por el cliente y por el cine, reembolsos, reservas, usuarios, auditoría. E2E 7 | 45 | H7 |
-| **F9** Salida | Accesibilidad manual, rendimiento, CSP, SEO, pasarela real | 40 | H7 |
+| **F0** Cimientos | Monorepo, lint, CI, cliente generado, tokens, inicio de sesión, estructura de `web` y `backoffice` | 35 | **S0.2** para entrar con Keycloak. **S0.3** para la primera lista real de películas. `GET /me` llega en S1 |
+| **F1** Backoffice: catálogo | Películas con lista de comprobación de publicación, géneros, complejos y salas, menú según permisos | 50 | **S0.4** películas y géneros · **S1** permisos · **S2** complejos · **S3** salas |
+| **F2** Editor de layout | Cuadrícula, pinceles por tipo, validación, versiones. Nace `packages/seat-map` | 35 | **S3** |
+| **F3** Cartelera y programación | *Primera mitad:* catálogo público, próximos estrenos, parrilla y borradores. *Segunda:* publicar, conflictos y cartelera por cine y fecha con trasnoche | 60 | **S5** la primera · **S7** la segunda |
+| **F4** Tarifas | Tipos de boleto, tarifario, reglas, simulador. "Precio desde" en la cartelera | 35 | **S6** · **S7** para el "precio desde" |
+| **F5** Butacas | Mapa, bloqueo, contador, conflictos y consulta periódica; después, SSE. E2E 2 y 3 | 60 | **S9** · **S10** para SSE |
+| **F6** Compra | Boletos, datos, pasarela simulada, volver atrás, resultado y QR en pantalla; después, consulta de invitado y mis reservas. E2E 1, 4 y 5 | 50 | **S9** tipos de boleto · **S10** checkout · **S11** resultado y QR · **S13** consulta y mis reservas |
+| **F7** Puerta | Prueba de cámara, escaneo, resultados, código manual, contador. E2E 6 | 35 | **S13**. La prueba de cámara no necesita API |
+| **F8** Operación | Usuarios y auditoría; bloqueo de butacas; reservas; cancelación por el cliente y por el cine; bandeja de reembolsos. E2E 7 | 45 | **S2** usuarios y auditoría · **S12** bloqueo de butacas · **S14** cancelaciones · **S16** Finanzas. La consulta de reservas no tiene sprint asignado (§5.6) |
+| **F9** Salida | Accesibilidad manual, rendimiento, CSP, SEO, pasarela real | 40 | **S15** pasarela real · **S16** cierre |
 
-**Total: unas 445 horas**, alrededor de 25 semanas a 17,5 h/semana. Si lo hace la misma persona que el backend, **se suman** a los plazos de 03.
+- **F4 va entre las dos mitades de F3.** Publicar una función exige que tenga precio (RN-SHW-014), y por eso 03 pone Tarifas antes que la cartelera.
+- La primera compra completa en pantalla es posible al cerrar **S11**, el 1 de agosto de 2027 según 03, si F5 y F6 van al día.
 
-**Orden si trabajas solo:** alterna. Termina un hito del backend y haz enseguida su pantalla. Descubrirás los fallos del contrato cuando aún es barato corregirlos.
+**Total: unas 445 horas**, alrededor de 25 semanas a 17,5 h/semana. Si lo hace la misma persona que el backend, 03 §0 calcula el conjunto en unas 1.080 h: unas 62 semanas sin colchón.
+
+**Orden si trabajas solo:** alterna. Cierra un sprint del backend y haz enseguida su pantalla. Las fechas de 03 no cuentan ese tiempo, así que todo lo posterior se desplaza. A cambio, los fallos del contrato aparecen cuando aún es barato corregirlos.
 
 **Para llegar antes a una compra que enseñar:** carga complejos, layouts y tarifas con datos de ejemplo, y salta de F0 a F3 (solo la cartelera), F5 y F6. El backoffice va después. No recortes el mapa, el contador ni la pantalla de resultado: son el producto.
 
@@ -1138,8 +1225,9 @@ Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de
 - [ ] Doble clic, recarga y Atrás no generan un segundo cobro
 
 **Seguridad**
-- [ ] CSP activa, no solo en modo informe
-- [ ] Orígenes de CORS y URL de retorno de Keycloak exactos, sin comodines
+- [ ] CSP activa, no solo en modo informe, con los dos ajustes de §6.5
+- [ ] Recargar la página conserva la sesión, con la CSP activa
+- [ ] CORS cerrado en producción (mismo origen) y URL de retorno de Keycloak exactos, sin comodines
 - [ ] Decisión sobre BFF tomada y escrita en un ADR
 - [ ] Sin mapas de código fuente públicos; se suben solo a Sentry
 
@@ -1165,16 +1253,16 @@ Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de
 
 | Riesgo | Señal | Respuesta |
 |---|---|---|
-| El contrato cambia a menudo | Muchos cambios en el código generado | Borrador acordado por hito y `oasdiff` en CI (06) |
+| El contrato cambia a menudo | Muchos cambios en el código generado | 03 §4 es la referencia: se cambia allí primero. `oasdiff` en CI (06) |
 | El mapa va lento en móviles | INP alto con 500 butacas | Medir en F5, no al final. Alternativa: dibujar por zonas |
 | Leer QR falla en algún teléfono | Prueba inicial de F7 | Código manual desde el primer día; comprar un modelo concreto para el personal |
-| El SEO acaba siendo necesario | Poco tráfico orgánico, enlaces sin vista previa | Decisión al final de H5 (§2.2) |
+| El SEO acaba siendo necesario | Poco tráfico orgánico, enlaces sin vista previa | Decisión al terminar F6 (§2.2) |
 | Tres apps son demasiado para una persona | F1 y F2 se alargan | Atajo con datos de ejemplo (§8.2) |
 
 ### 8.6 Por dónde empezar
 
-1. Resolver G-07 y G-08 con el backend, porque bloquean H1. Los demás pueden esperar a su hito (§5.8).
-2. Escribir el borrador de OpenAPI de H1 con los `operationId` definitivos.
+1. Pasar a `docs/api/openapi.json` las operaciones de Movies y `GET /me`, con los `operationId` de 03 §4.12.
+2. Llevar a 06 los dos ajustes de la CSP (§6.5).
 3. Crear `frontend/` con `apps/backoffice`, `packages/api-client` y `packages/ui`.
 4. Copiar la configuración verificada: orval (§2.3), versiones fijadas (§2.7) y el *mutator*.
 5. Hacer la lista de películas de punta a punta, con su prueba y su paso por CI. Esa pantalla es la plantilla de las demás.
