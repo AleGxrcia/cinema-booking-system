@@ -4,6 +4,14 @@
 > **Fecha del análisis:** 2026-12-21 · **Commit auditado:** `2b66f77` (rama `main`, PR #21 mergeado) · **Alcance:** todo `backend/src` (27 `.csproj`, 174 `.cs`, ~4.700 líneas sin migraciones), historial git completo (106 commits, 21 PR).
 > **Fuente de verdad técnica** para los documentos posteriores (plan de implementación, migración a Java, DevOps/herramientas). Las reglas de negocio del dominio cinematográfico se tratan en `01-dominio-y-reglas-de-negocio.md`; aquí solo se señalan las reglas mal ubicadas o incoherentes desde el punto de vista técnico.
 
+> **Decisiones posteriores que prevalecen sobre este documento.** La auditoría se conserva como se escribió; donde difiera, mandan los documentos siguientes:
+> - **Tiempo real del mapa:** SSE, no SignalR (03 ADR-018). Afecta a §9.5, §11.3 y al paquete `SignalR.StackExchangeRedis` de §12.
+> - **PostgreSQL 18**, no 17 (06 §0.2).
+> - **Dockerfile, compose y CI:** usar los de 06 §3 y §8, que corrigen los de §12.
+> - **Duración del Sprint 0:** unas 9 semanas a tiempo parcial, no 5 (03 D-11).
+> - **Roles y permisos:** en el módulo Users; Keycloak solo autentica (03 ADR-005).
+> - **Tarifas antes de publicar funciones** (03 D-04), y backoffice bajo `/api/v1/admin/…` (03 D-13).
+
 **Convención de rutas** usada en todo el documento (para abreviar):
 
 | Prefijo | Ruta real |

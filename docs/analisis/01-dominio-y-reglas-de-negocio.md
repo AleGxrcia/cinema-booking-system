@@ -606,6 +606,8 @@ stateDiagram-v2
     CancellationRequested --> RefundFailed: RefundFailed
     RefundFailed --> Refunded: reintento / gestión manual
     Confirmed --> Completed: la función termina (derivado, para reportes)
+    Expired --> Confirmed: PaymentSucceeded tardío y butacas re-adquiridas (RN-RES-019)
+    Expired --> ConfirmationFailed: PaymentSucceeded tardío y butacas ya vendidas (RN-RES-019)
     Expired --> [*]
     Abandoned --> [*]
     Refunded --> [*]
