@@ -927,7 +927,11 @@ volumes:
 # app <carpeta> <cámara> <script-src>
 (app) {
 	import comun {args[1]}
-	header Content-Security-Policy "default-src 'self'; script-src {args[2]}; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://auth.{$DOMAIN}; frame-src https://auth.{$DOMAIN}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+	# Solo la página que recupera la sesión en segundo plano puede ir dentro de un iframe, y únicamente en el propio sitio (05 §6.5)
+	@silencioso path /silent-callback.html
+	@resto not path /silent-callback.html
+	header @silencioso Content-Security-Policy "default-src 'self'; script-src {args[2]}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://auth.{$DOMAIN}; frame-src 'self' https://auth.{$DOMAIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+	header @resto Content-Security-Policy "default-src 'self'; script-src {args[2]}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://auth.{$DOMAIN}; frame-src 'self' https://auth.{$DOMAIN}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
 	# Mapa de butacas en vivo (SSE): sin compresión ni búfer, para que cada evento salga al momento
 	@sse path /api/v1/showtimes/*/seat-events
@@ -1932,17 +1936,20 @@ Las horas son **estimaciones mías sin datos de velocidad** y cuentan solo el tr
 | `RateLimits.cs`, `Webhook.cs`, `Metrics.cs` con .NET 10 | Compilan sin avisos. Límites, tope SSE y firmas, probados |
 | Apagado de la API con 50 conexiones SSE | Inmediato si se enlaza a `ApplicationStopping`; 30 s si no |
 | Ruta de datos de `postgres:18.7-alpine` | Leída en los metadatos de la imagen |
+| `Caddyfile` de §4.3 con Caddy v2, dominios locales y páginas de prueba | Configuración válida. La CSP sale como se espera en las tres aplicaciones, y solo `/silent-callback.html` admite `iframe`. No se probó el paso de peticiones a la API ni a Keycloak |
 
 ### Sin validar ⚠️
 
 - **Ningún workflow se ha ejecutado en GitHub.** Pasan el análisis estático, nada más.
 - **No se ha construido ninguna imagen ni levantado ningún contenedor.** Los Dockerfile suponen la estructura de E1–E2, que aún no existe.
-- `Caddyfile`, `deploy.sh` (solo sintaxis de Bash), `roles.sql`, `smoke.hurl` y `lefthook.yml` no se han probado. Tampoco el acceso a la consola de Keycloak por túnel.
+- `deploy.sh` (solo sintaxis de Bash), `roles.sql`, `smoke.hurl` y `lefthook.yml` no se han probado. Tampoco el acceso a la consola de Keycloak por túnel.
 - SSE a través de Caddy o de un balanceador: los tiempos de espera de §4.4 son de memoria.
 - La prueba de carga contra la API real: es el criterio de salida de H4.
 - Versiones mayores de las *actions*, precios, planes gratuitos, cobertura de las pasarelas por país y requisitos legales o de PCI.
 
 ## Anexo B · Ajustes que este documento pide a los demás
+
+> **Estado: todos aplicados** el 2026-12-21. Se conserva la tabla como registro.
 
 | Documento | Ajuste |
 |---|---|
@@ -1951,7 +1958,7 @@ Las horas son **estimaciones mías sin datos de velocidad** y cuentan solo el tr
 | **03** §3.1 | Quitar la excepción `/hubs/*`: con SSE (ADR-018) ya no existe |
 | **03** §2.1 | `compose.yaml` en la raíz; `ci.yml` en lugar de `backend-ci.yml` |
 | **03** §4.9 | Límites por IP más holgados para invitados: 60 bloqueos por minuto, 600 peticiones por minuto y 50 conexiones SSE (hoy, 10, 120 y 5). Motivo: el Wi-Fi del cine es una sola IP (§6.5) |
-| **05** | La CSP y los dominios de §4.3 siguen su propuesta; confirmar que `script-src 'self'` basta para `web` y `backoffice` |
+| **05** | CSP confirmada en Chromium (05 §6.5): `script-src 'self'` basta. Se añadieron `'unsafe-inline'` en estilos y las excepciones de `iframe` para recuperar la sesión |
 
 ---
 

@@ -38,10 +38,10 @@
 | A · Cimientos y complejos | Outbox, usuarios con roles, complejos, salas y layouts | S1–S3 | 98 |
 | B · Programación y precios | Cartelera pública con precio "desde" | S4–S7 | 125 |
 | C · Venta | Hold, cotización, pago simulado, confirmación y QR | S8–S11 | 132 |
-| D · Operación | Pagos tardíos, reembolsos, correo, check-in y cancelaciones | S12–S14 | 98 |
+| D · Operación | Pagos tardíos, reembolsos, correo, check-in y cancelaciones | S12–S14 | 101 |
 | E · Salida | Pasarela real, endurecimiento y producción | S15–S16 | 59 |
 
-- **Total:** 634 h estimadas en 20 sprints. A **17,5 h/semana** son 40 semanas: del 4 de enero al 10 de octubre de 2027, con un 9 % de colchón. A tiempo completo (unas 32 h efectivas por semana), **unas 22 semanas**.
+- **Total:** 637 h estimadas en 20 sprints. A **17,5 h/semana** son 40 semanas: del 4 de enero al 10 de octubre de 2027, con un 9 % de colchón. A tiempo completo (unas 32 h efectivas por semana), **unas 22 semanas**.
 - **Primera compra completa con pasarela simulada:** al final de S11 (1 de agosto de 2027). Es la demo que merece la pena enseñar.
 - **No incluye el frontend.** 05 lo estima en unas 445 h. Si lo hace la misma persona, el total ronda las 1.080 h: unas 62 semanas sin colchón, alternando backend y pantalla en cada hito.
 - Son estimaciones previas, sin datos de velocidad. **Recalcula al cerrar S0.4** con las horas reales.
@@ -392,6 +392,8 @@ CREATE INDEX ix_idempotency_created ON platform.idempotency_requests (created_at
 | Misma clave y mismo cuerpo, ya terminada | La respuesta original, con `Idempotency-Replayed: true` |
 | Misma clave, aún en curso | `409 Idempotency.InProgress`. A los 60 s se da por abandonada y se vuelve a ejecutar |
 | Misma clave y otro cuerpo | `422 Idempotency.KeyReused` |
+
+Una respuesta repetida lleva el `serverTimeUtc` de la original. Por eso, si llega `Idempotency-Replayed: true`, el cliente pide de nuevo `GET /bookings/{bookingId}` antes de mostrar el contador (05 §4.4).
 
 No se guardan las respuestas `5xx`: se borra la fila para que el reintento funcione. Se limpian a las `{IdempotencyRetentionHours}` (24 h). El `bookingToken` **no se guarda** en `response_body`: al repetir, se vuelve a firmar (§4.5.4) y sale idéntico.
 
@@ -1023,7 +1025,7 @@ Una sola cabecera, **`X-Booking-Token`**, con un token que firma el servidor. Ti
 | `POST /bookings/{bookingId}/checkout` **Idem.** | Titular | `{customer:{email, fullName?, phone?}, termsAccepted, termsVersion, ageNoticeAccepted?, marketingConsent?}` → `200 {redirectUrl, booking}`. **Nunca lleva importe** (RN-PAY-001) | `409 Booking.HoldExpired`, `409 Booking.PaymentInProgress`, `422 Booking.PaymentAttemptsExhausted`, `422 Booking.AgeNoticeRequired`, `422 Booking.TermsRequired`, `503 Payment.GatewayUnavailable` |
 | `POST /bookings/{bookingId}/checkout/cancel` | Titular | → `200 Booking`, de nuevo en `Held`: el cliente volvió atrás desde la pasarela | `409 Payment.AlreadyProcessed`, `409 Booking.HoldExpired` |
 | `POST /bookings/lookup` | Anónimo (límite estricto) | `{bookingCode, email}` → `200 {booking, bookingToken}` de ámbito `read` | `404 Booking.NotFound`, igual si falla el código o el correo |
-| `POST /bookings/{bookingId}/cancellation-link` | Titular invitado | → `202`: envía el enlace al correo de la reserva | `409 Booking.InvalidState` |
+| `POST /bookings/{bookingId}/cancellation-link` | Titular invitado | → `202`: envía al correo de la reserva el enlace `{webBaseUrl}/reservas/{bookingId}/cancelar#t={token}`. El token va detrás de `#` para que no llegue a los registros del servidor | `409 Booking.InvalidState` |
 | `POST /bookings/{bookingId}/cancel` **Idem.** | Dueño con sesión, o invitado con token `cancel` | → `202 Booking`, con el importe en `cancellation.refundAmount` | `403 Booking.CancellationLinkRequired`, `422 Booking.Cancellation.DeadlinePassed`, `422 Booking.Cancellation.Disabled`, `409 Booking.Cancellation.TicketsUsed` |
 | `GET /me/bookings?period=upcoming\|past&page=&pageSize=` | Autenticado | → página de `{id, bookingCode, status, movieTitle, posterUrl, cinemaName, startsAtUtc, startsAtLocal, timeZoneId, seatLabels[], total}` | |
 
@@ -1686,7 +1688,7 @@ En rojo, los sprints que contienen trabajo de la ruta crítica.
 | **S9** | 21 jun – 4 jul | Mapa y precio de la compra | SHW-09, BKG-04, BKG-05, BKG-06, BKG-08 | 33 | Elegir butacas, cambiar CHILD y ver el total | HU-03 y HU-05. **k6: `verify.sql` devuelve 0 filas** (criterio de salida de H4) |
 | **S10** | 5 jul – 18 jul | Llegar a pagar | USR-05, BKG-07, BKG-09, PAY-01, PAY-02 | 33 | Checkout que abre la página de pago simulada y permite volver atrás; el mapa se actualiza solo | RN-RES-006 probada en sus límites. La pasarela falsa pasa la suite de contrato. Sin SSE, el mapa sigue funcionando |
 | **S11** | 19 jul – 1 ago | **Hito: primera compra completa** | BKG-10, BKG-16, PAY-03, PAY-04 | 32 | Compra de principio a fin con pasarela simulada y QR en pantalla | HU-06 y HU-07 sin el correo. Aviso duplicado, desordenado y sin firma probados |
-| **S12** | 2 ago – 15 ago | Que el dinero siempre cuadre | BKG-11, BKG-12, PAY-05, PAY-06, OPS-02 | 32 | Botón «Pagar tarde»: con butacas libres confirma, sin ellas devuelve | F-11, F-12, F-13 y F-16 automatizados. Panel con holds, pagos y reembolsos |
+| **S12** | 2 ago – 15 ago | Que el dinero siempre cuadre | BKG-11, BKG-12, BKG-18, PAY-05, PAY-06, OPS-02 | 35 | Botón «Pagar tarde»: con butacas libres confirma, sin ellas devuelve | F-11, F-12, F-13 y F-16 automatizados. Panel con holds, pagos y reembolsos |
 | **S13** | 16 ago – 29 ago | **Hito: entrar al cine** | BKG-13, BKG-17, NOT-01, NOT-02 | 34 | El correo llega con su QR; el segundo escaneo dice «ya utilizado» | HU-07 y HU-08. Dos lectores a la vez → uno entra. Repetir un escaneo por fallo de red sigue siendo válido. Con el SMTP caído, la venta sigue |
 | **S14** | 30 ago – 12 sep | **Hito: operación completa** | MOV-03, BKG-14, BKG-15, NOT-03 | 32 | El gerente cancela una función con 60 reservas y todas acaban devueltas | HU-09 y HU-13. Matar el proceso a mitad y reanudar no duplica ni olvida ninguna |
 | **S15** | 13 sep – 26 sep | Dinero de verdad (en pruebas) | PAY-08, NOT-04, OPS-03, OPS-04 | 30 | Compra y reembolso en el *sandbox* del proveedor | La suite de contrato pasa contra el *sandbox*. Los límites de peticiones responden `429` |
@@ -1753,7 +1755,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 
 ## 8. Backlog priorizado
 
-77 historias del MVP: **Must** 613 h, **Should** 18 h y **Could** 3 h. Total: **634 h**. Las horas son la estimación central; la talla da el margen. «Depende de» solo lista las dependencias directas.
+78 historias del MVP: **Must** 616 h, **Should** 18 h y **Could** 3 h. Total: **637 h**. Las horas son la estimación central; la talla da el margen. «Depende de» solo lista las dependencias directas.
 
 ### EP-00 Estabilización — 142 h
 
@@ -1825,7 +1827,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | PRC-05 | Editar, copiar y publicar tarifarios | Must | M | 8 | S6 | PRC-03 | HU-14 |
 | PRC-06 | `IPricingApi` y simulador | Must | M | 5 | S6 | PRC-04 | 01 Anexo B |
 
-### EP-06 Bookings — 143 h
+### EP-06 Bookings — 146 h
 
 | ID | Historia | MoSCoW | Talla | h | Sprint | Depende de | Referencias |
 |---|---|---|---|---|---|---|---|
@@ -1841,7 +1843,8 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | BKG-10 | Confirmación en una transacción y emisión de boletos | Must | M | 10 | S11 | BKG-09, PAY-03 | RN-RES-018, 020, 021, RN-TKT-001, HU-07 |
 | BKG-16 | Token del QR y boletos dentro de `Booking` | Must | M | 6 | S11 | BKG-10 | RN-TKT-002 |
 | BKG-11 | Pago tardío: recuperar butacas o devolver | Must | M | 8 | S12 | BKG-10, PAY-05 | RN-RES-019, RN-PAY-012 |
-| BKG-12 | El gerente bloquea butacas de una función | Should | S | 4 | S12 | BKG-02 | RN-RES-027, RN-VEN-015, HU-15 |
+| BKG-12 | El gerente bloquea butacas de una función, con su mapa de gestión (`adminGetSeatMap`) | Should | S | 4 | S12 | BKG-04 | RN-RES-027, RN-VEN-015, HU-15 |
+| BKG-18 | Buscar reservas y ver su detalle en el backoffice (`adminListBookings`, `adminGetBooking`), con el correo enmascarado según el rol | Must | S | 3 | S12 | BKG-10, USR-03 | §4.5, 05 §5.6 |
 | BKG-13 | Mis reservas y consulta de invitado | Must | M | 8 | S13 | BKG-16 | RN-USR-001, 003, RN-RES-022 |
 | BKG-17 | Check-in con QR y manual, idempotente, con registro de intentos | Must | M | 12 | S13 | BKG-16, USR-03 | RN-TKT-003…008, HU-08 |
 | BKG-14 | Cancelación por el cliente | Must | M | 8 | S14 | PAY-05, BKG-13 | RN-RES-023, 024, RN-PAY-016, 017, HU-09 |
