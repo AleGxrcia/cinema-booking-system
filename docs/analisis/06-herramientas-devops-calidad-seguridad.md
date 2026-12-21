@@ -3,7 +3,7 @@
 > **Rol:** plataforma/DevOps + QA + seguridad. **Fecha:** 2026-12-21. **Estado:** propuesta para revisar.
 > **Lee antes:** [01 · Dominio y reglas de negocio](01-dominio-y-reglas-de-negocio.md) (IDs `RN-*`, `E-*`, `Q-*`) y [02 · Auditoría técnica .NET](02-auditoria-tecnica-dotnet.md) (hallazgos `BUG/SEC/CFG/DX-*`, pasos `E0–E11`, hitos `H1–H7`).
 > **Decisiones que aquí se dan por cerradas (vienen de 02):** .NET 10 LTS, *dispatcher* propio en lugar de MediatR, Keycloak, outbox/inbox en PostgreSQL, checkout alojado por la pasarela y módulo **Bookings** (no *Reservations*).
-> **Tiempo real del mapa de butacas:** **SSE**, con consulta periódica como base. Sustituye al SignalR de 02 §9.5, para que el mismo frontend funcione con .NET y con Java (03 ADR-018, 04 §3, 05 §3.6).
+> **Tiempo real:** **SignalR** solo por WebSocket, con consulta periódica como base (03 ADR-018 y §4.5.7). En la versión Java, WebSocket con STOMP (04 §5.8). El frontend los separa con un adaptador (05 §3.6).
 > **Fases:** aquí se citan los hitos `H1–H7` de 02 §11.1. Equivalen, más o menos, a las fases de [03](03-plan-implementacion-dotnet.md): A ≈ H1, B ≈ H2–H3, C ≈ H4–H5, D ≈ H6 y cancelaciones, E ≈ pasarela real y salida.
 
 **Cómo leer las marcas de evidencia**
@@ -153,11 +153,11 @@ La pregunta útil no es qué herramienta usar, sino **qué señal obliga a añad
 |---|---|---|---|
 | **Bloqueo de butacas** | Clave primaria `(showtime_id, seat_id)` en Postgres (02 §9.1) | **Ninguna.** La garantía es la base de datos, siempre | 🔴 No mover el bloqueo a Redis: si Redis pierde datos, vendes dos veces |
 | **Caché de cartelera** | `HybridCache` en memoria | Varias réplicas **y** la base de datos lo acusa | 🔵 **Valkey** 9.2.2 📦 (BSD). Redis 8 cambió de licencia ⚠️; Garnet es compatible, pero menos extendido |
-| **Mapa de butacas en vivo** | Consulta periódica con `ETag` y, encima, **SSE** nativo (`TypedResults.ServerSentEvents` en .NET, `SseEmitter` en Spring, `EventSource` en el navegador). Ninguna librería | Segunda réplica: cada una debe enterarse de lo que cambian las demás | 🟢 `LISTEN/NOTIFY` de Postgres, sin servicio nuevo. Valkey *pub/sub* si se queda corto |
+| **Avisos en vivo** (mapa, pago, backoffice) | Consulta periódica con `ETag` y, encima, **SignalR** incluido en ASP.NET Core. En Java, STOMP de Spring | Segunda réplica: un aviso solo llega a los clientes de la réplica que lo emite | 🔵 *Backplane* de Redis o Valkey: `Microsoft.AspNetCore.SignalR.StackExchangeRedis`. Buen ejercicio de portafolio, aunque no haga falta |
 | **Eventos entre módulos** | Outbox/inbox en Postgres (02 §9.3) | Un módulo pasa a desplegarse aparte, o un sistema externo consume eventos | 🔵 **RabbitMQ** 4.4.2 📦 con `RabbitMQ.Client` o **Wolverine** 7.2.0 📦 (MIT) |
 | **Expirar bloqueos, publicar el outbox** | `BackgroundService` + `PeriodicTimer` | Más de 3–4 tareas con calendario (cierre diario, recordatorios, retención de datos) | 🔵 **Quartz.NET** 4.10.0 📦 (Apache-2.0) |
 
-**Por qué SSE y no SignalR ni WebSocket:** los avisos solo van del servidor al navegador, el protocolo es HTTP normal y no hay servidor oficial de SignalR para Java. Tampoco pide sesiones afines (*sticky*) al balancear: cada conexión es independiente. Lo que hay que cuidar es el proxy, los tiempos de espera y el cierre en cada despliegue (§4.4).
+**Por qué SignalR y no SSE:** SSE basta para el mapa y serviría igual contra Java, pero SignalR es la herramienta propia de .NET para esto, que es lo que conviene enseñar en el portafolio, y aquí tiene tres usos reales. Se paga con un adaptador más en el frontend. **Solo por WebSocket y sin negociación** no exige sesiones afines (*sticky*) al balancear, que es su molestia habitual. Lo que hay que cuidar está en §4.4.
 
 **Descartados**
 
@@ -933,12 +933,10 @@ volumes:
 	header @silencioso Content-Security-Policy "default-src 'self'; script-src {args[2]}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://auth.{$DOMAIN}; frame-src 'self' https://auth.{$DOMAIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
 	header @resto Content-Security-Policy "default-src 'self'; script-src {args[2]}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://auth.{$DOMAIN}; frame-src 'self' https://auth.{$DOMAIN}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
-	# Mapa de butacas en vivo (SSE): sin compresión ni búfer, para que cada evento salga al momento
-	@sse path /api/v1/showtimes/*/seat-events
-	handle @sse {
-		reverse_proxy api:8080 {
-			flush_interval -1
-		}
+	# Tiempo real (SignalR). Caddy detecta el cambio a WebSocket sin configurar nada
+	@hubs path /hubs/*
+	handle @hubs {
+		reverse_proxy api:8080
 	}
 	@api path /api/* /health/live
 	handle @api {
@@ -982,20 +980,35 @@ La consola de administración de Keycloak queda cerrada a Internet. Para entrar:
 - **Una copia sin restaurar no es una copia.** Restaura en local una vez por trimestre y apunta cuánto tardas.
 - Con ventas reales, `pg_dump` se queda corto: puedes perder hasta un día. Es el momento de pasar a Postgres gestionado con PITR (o `pgBackRest`).
 
-### 4.4 Conexiones largas: lo que pide SSE
+### 4.4 Conexiones largas: lo que pide SignalR
 
-Cada persona mirando un mapa mantiene una conexión HTTP abierta varios minutos. Las trampas están en el camino, no en el código:
+Cada persona mirando un mapa mantiene un WebSocket abierto varios minutos. Las trampas están en el camino, no en el código:
 
 | Punto | Riesgo | Qué hacer |
 |---|---|---|
-| **Compresión y búfer del proxy** | Los eventos llegan a golpes o no llegan | Sin `encode` y con `flush_interval -1` en esa ruta (hecho en el `Caddyfile`). En nginx: `proxy_buffering off` |
-| **Tiempo de espera por inactividad** | El balanceador corta conexiones calladas. Valores habituales ⚠️: ALB de AWS 60 s, Cloudflare unos 100 s | **Un latido cada 20 s.** Con `TypedResults.ServerSentEvents`, lo más simple es un evento `ping` que el cliente ignora |
-| **Duración máxima de la petición** | Azure Container Apps corta a los 240 s ⚠️ aunque haya latidos | Aceptarlo: `EventSource` reconecta solo y el cliente vuelve a pedir el mapa (05 §3.6). Nada puede depender de que la conexión dure |
-| **HTTP/1.1** | El navegador limita a unas 6 conexiones por dominio: con varias pestañas, la web se bloquea | HTTP/2 hasta el navegador. Caddy lo activa con TLS. En local, sin TLS, no abras 6 pestañas del mapa |
-| **Despliegues** | Apagar la API espera a las conexiones abiertas. Medido con 50: **30 s** si se ignora el apagado, inmediato si el flujo se enlaza a `IHostApplicationLifetime.ApplicationStopping` ✅. Docker mata el proceso a los 10 s | Enlazarlo siempre |
-| **Reconexión en masa** | Tras un despliegue, todos vuelven a la vez y piden el mapa completo | Enviar `retry:` con un valor aleatorio de 2 a 8 s por conexión, y servir el mapa con `ETag` |
+| **Proxy** | El cambio a WebSocket no pasa | Caddy lo hace solo ✅. En nginx hay que añadir las cabeceras `Upgrade` y `Connection` |
+| **Tiempo de espera por inactividad** | El balanceador corta conexiones calladas. Valores habituales ⚠️: ALB de AWS 60 s, Cloudflare unos 100 s | SignalR envía un latido cada 15 s (`KeepAliveInterval`). Con eso basta |
+| **Duración máxima** | Algunas plataformas cortan aunque haya latidos: Azure Container Apps, a los 240 s ⚠️ | Aceptarlo: el cliente vuelve solo y recarga el mapa (05 §3.6). Nada puede depender de que la conexión dure |
+| **Token en la URL** | El `access_token` del hub del backoffice acaba en los registros del proxy y de ASP.NET Core | Filtrarlo en los dos sitios (debajo) |
+| **Despliegues** | Apagar la API con conexiones abiertas | Nada especial: medido con 50 conexiones, se detiene en 27 ms ✅ |
+| **Reconexión en masa** | Tras un despliegue, todos vuelven a la vez y piden el mapa completo | Espera con margen aleatorio en el cliente ✅ y mapa con `ETag` |
+| **Java detrás de Caddy** | Spring rechaza el WebSocket con `403` | `server.forward-headers-strategy: native` ✅ (04 §5.8) |
 
-Si algo de esto falla, la compra sigue funcionando con la consulta periódica. Por eso el orden es: primero consulta periódica (H4), después SSE.
+Si activas el registro de accesos de Caddy, quita el token de la URL ✅:
+
+```caddyfile
+log {
+	format filter {
+		request>uri query {
+			delete access_token
+		}
+	}
+}
+```
+
+En la API, `"Microsoft.AspNetCore.Hosting.Diagnostics": "Warning"`: con el nivel de fábrica escribe la URL completa de cada petición (03 §4.5.7).
+
+Si algo de esto falla, la compra sigue funcionando con la consulta periódica. Por eso el orden es: primero consulta periódica (H4), después SignalR.
 
 ### 4.5 Infraestructura como código
 
@@ -1006,7 +1019,7 @@ Si algo de esto falla, la compra sigue funcionando con la consulta periódica. P
 
 ### 4.6 Cuándo pasar del VPS a la nube gestionada
 
-Cuando se cumpla **una**: hay dinero real de clientes, una caída de una hora cuesta más que el hosting de un mes, o necesitas más de una réplica. Lo que cambia es dónde corren las imágenes, no las imágenes. Con la segunda réplica entran el aviso entre réplicas para SSE (`LISTEN/NOTIFY`, por conexión directa y no a través de un *pooler* en modo transacción) y las claves de Data Protection compartidas. No hacen falta sesiones afines.
+Cuando se cumpla **una**: hay dinero real de clientes, una caída de una hora cuesta más que el hosting de un mes, o necesitas más de una réplica. Lo que cambia es dónde corren las imágenes, no las imágenes. Con la segunda réplica entran el *backplane* de SignalR (§2.3) y las claves de Data Protection compartidas. No hacen falta sesiones afines, porque SignalR va solo por WebSocket.
 
 ---
 
@@ -1037,7 +1050,7 @@ Un `Meter` llamado `Cinema.Bookings`, `Cinema.Payments`, etc. por módulo:
 | `cinema.webhooks.rejected{reason}` | Contador | Firma inválida: configuración rota o ataque |
 | `cinema.outbox.oldest_seconds` | Medidor | La mejor señal única de que algo se atascó |
 | `cinema.hold.duration` | Histograma | Latencia de la operación más delicada |
-| `cinema.seatmap.streams` | Sube y baja (`UpDownCounter`) | Conexiones SSE abiertas. Si crece y no baja de noche, hay una fuga |
+| `signalr.server.active_connections` | Sube y baja, **de serie** | Conexiones abiertas a los hubs. Si crece y no baja de noche, hay una fuga. Basta con añadir el *meter* `Microsoft.AspNetCore.Http.Connections` a OpenTelemetry |
 | **`cinema.integrity.violations`** | Medidor | Filas que devuelve `load/verify.sql`, ejecutada cada hora. **Siempre 0** |
 
 Compilado con .NET 10 ✅:
@@ -1059,7 +1072,7 @@ public sealed class BookingMetrics
 }
 ```
 
-**Excluye la ruta SSE de la telemetría HTTP general.** Una petición de 10 minutos dispara el p95 y deja una traza interminable. En .NET, `.DisableHttpMetrics()` en ese endpoint (compilado ✅) y un filtro en la instrumentación de trazas.
+**Excluye `/hubs/*` de la telemetría HTTP general.** Una petición de 10 minutos dispara el p95 y deja una traza interminable. En .NET, `.DisableHttpMetrics()` en cada hub (compilado ✅) y un filtro en la instrumentación de trazas, que además evita guardar el token de la URL.
 
 ### 5.3 Objetivos de servicio (SLO)
 
@@ -1068,7 +1081,7 @@ Pocos y sobre lo que nota el cliente. Son un punto de partida; ajústalos con un
 | Recorrido | Objetivo (30 días) |
 |---|---|
 | Bloquear butacas (`HoldSeats`) | 99,5 % de respuestas sin 5xx y p95 < 800 ms |
-| Cartelera, mapa y disponibilidad (sin contar SSE) | 99,5 % sin 5xx y p95 < 300 ms |
+| Cartelera, mapa y disponibilidad (sin contar los hubs) | 99,5 % sin 5xx y p95 < 300 ms |
 | De webhook recibido a reserva confirmada | 99 % en menos de 30 s |
 | De confirmada a correo enviado | 95 % en menos de 60 s (01) |
 | **Doble venta** | **0. No es un objetivo con margen: un solo caso es una incidencia** |
@@ -1105,7 +1118,8 @@ Cada alerta 🔴 enlaza a una página en `docs/runbooks/`. Escríbela al crear l
 | **I** Fuga de información | Ver la reserva de otro cambiando el id (IDOR) | Comprobar el titular en cada consulta y responder `404`, no `403` | RN-USR-003 |
 | **I** | Datos personales en logs o en el QR | Lista de campos prohibidos y una prueba que lo comprueba | SEC-002 |
 | **D** Denegación | Un bot bloquea toda la sala cada 8 minutos | Límites por cliente, un bloqueo por función, reto antibots (§6.5) | RN-RES-008/009 |
-| **D** | Alguien abre miles de conexiones SSE y agota el servidor | Tope de conexiones simultáneas por IP (§6.5) | — |
+| **D** | Alguien abre miles de conexiones a los hubs y agota el servidor | Tope de conexiones por IP (§6.5), 5 funciones por conexión y mensajes de 4 KB | — |
+| **S** | Avisos falsos: un cliente publica "butaca libre" para los demás | En SignalR el cliente solo puede llamar a los métodos del hub. **En STOMP hay que prohibirlo a mano** (04 §5.8) | — |
 | **E** Escalada | Un gerente cancela funciones de otro complejo | Alcance por complejo en la autorización, no solo en la interfaz | RN-USR-006/007 |
 
 Las cuatro que hay que probar siempre: **webhook falso, precio manipulado, reserva ajena y alcance de otro complejo**. Cada una es una prueba de integración con nombre propio.
@@ -1131,7 +1145,8 @@ Las cuatro que hay que probar siempre: **webhook falso, precio manipulado, reser
 - **CORS:** la API se sirve en el mismo origen que cada aplicación, así que en producción **no hace falta abrirlo**. En local, solo los puertos de las tres apps. Nunca `*` con credenciales.
 - **`UseForwardedHeaders`** con la red del proxy como única de confianza. Sin esto, la API ve siempre la IP de Caddy, y **los límites por IP se comparten entre todos los clientes**.
 - **Tokens:** en memoria, como decide 05. *Access token* de 5–10 minutos y *refresh* con rotación.
-- **SSE sin autenticación:** `EventSource` no envía `Authorization`. No es un problema porque el mapa es público, pero obliga a que el evento diga solo "disponible / no disponible". Quién tiene la butaca y si está bloqueada o vendida se queda en el servidor.
+- **Hub público sin autenticación:** el mapa es público, y eso obliga a que el aviso diga solo "disponible / no disponible". Quién tiene la butaca y si está bloqueada o vendida se queda en el servidor.
+- **Hub del backoffice con JWT:** un WebSocket del navegador no puede enviar `Authorization`, así que el token va en la URL. La API solo lo acepta bajo `/hubs`, y la conexión se cierra cuando caduca (03 §4.5.7).
 
 ### 6.5 Límites de peticiones y antibots
 
@@ -1143,14 +1158,14 @@ Los valores parten de 03 §4.9. Lo que cambia es lo que se cuenta **por IP**, qu
 | `checkout` | 5 por minuto | Reserva |
 | `lookup` y `cancellation-link` | 5 cada 15 minutos | IP. Evita adivinar códigos |
 | Lecturas públicas | 120 por minuto · invitados: el límite general | Usuario · IP |
-| Mapa en vivo (`seat-events`) | 50 conexiones **abiertas a la vez** | IP |
+| Hubs (`/hubs/*`) | 50 conexiones **abiertas a la vez** entre los tres | IP |
 | Toda la API | 600 por minuto | IP |
 | Webhooks | 300 por minuto y 64 KB por petición | Proveedor |
 | Inicio de sesión | Lo gestiona Keycloak | Cuenta |
 
-**Por qué más holgado por IP.** Un invitado no tiene identidad hasta su primer bloqueo, así que solo queda su IP. Pero el Wi-Fi del cine y muchas redes móviles comparten una IP entre cientos de personas, y la consulta periódica (una cada 15 s) agota 120 peticiones por minuto con solo 30 espectadores. Por lo mismo subo el tope de conexiones SSE de las 5 por IP de 03 a 50: con 5, el sexto cliente del vestíbulo se quedaría sin mapa en vivo.
+**Por qué más holgado por IP.** Un invitado no tiene identidad hasta su primer bloqueo, así que solo queda su IP. Pero el Wi-Fi del cine y muchas redes móviles comparten una IP entre cientos de personas, y la consulta periódica (una cada 15 s) agota 120 peticiones por minuto con solo 30 espectadores. Por lo mismo el tope es de 50 conexiones en vivo: con 5, el sexto cliente del vestíbulo se quedaría sin mapa en vivo.
 
-Compilado y probado con .NET 10 ✅: la 11.ª petición de un usuario recibe `429` y otro usuario pasa; un invitado llega a 60; de 52 conexiones SSE se aceptan 50, y al cerrar una se libera la plaza; en `Production` los límites no se pueden apagar.
+Compilado y probado con .NET 10 ✅: la 11.ª petición de un usuario recibe `429` y otro usuario pasa; un invitado llega a 60; de 52 conexiones de SignalR se aceptan 50, y al cerrar una se libera la plaza; en `Production` los límites no se pueden apagar.
 
 ```csharp
 using System.Security.Claims;
@@ -1159,7 +1174,7 @@ using System.Threading.RateLimiting;
 public static class RateLimits
 {
     public const string HoldSeats = "hold-seats";
-    public const string SeatEvents = "seat-events";
+    public const string Hubs = "hubs";
 
     public static IServiceCollection AddCinemaRateLimits(this IServiceCollection services, IHostEnvironment env, IConfiguration cfg)
     {
@@ -1182,9 +1197,9 @@ public static class RateLimits
             o.AddPolicy(HoldSeats, http => http.User.FindFirstValue("sub") is { } user
                 ? PerMinute(enabled, "hold:user:" + user, 10)
                 : PerMinute(enabled, "hold:ip:" + Ip(http), 60));
-            // SSE: conexiones ABIERTAS a la vez por IP. La plaza se libera al cerrarse la conexión
-            o.AddPolicy(SeatEvents, http => enabled
-                ? RateLimitPartition.GetConcurrencyLimiter("sse:" + Ip(http), _ => new() { PermitLimit = 50, QueueLimit = 0 })
+            // Conexiones ABIERTAS a la vez por IP, sumando los tres hubs. La plaza se libera al cerrarse
+            o.AddPolicy(Hubs, http => enabled
+                ? RateLimitPartition.GetConcurrencyLimiter("hub:" + Ip(http), _ => new() { PermitLimit = 50, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("apagado"));
         });
     }
@@ -1300,7 +1315,7 @@ La estrategia dentro del backend está en 02 §8. Aquí va lo que cruza frontend
 |---|---|---|
 | 1 | Invitado: cartelera → función → 2 butacas → pago aprobado → ve el QR | H5–H6 |
 | 2 | Pago rechazado → reintenta con las mismas butacas | H5 |
-| 3 | Dos navegadores eligen la misma butaca → el segundo ve el aviso y su mapa se actualiza. Se repite **con `seat-events` cortado**: debe actualizarse por consulta periódica | H4 |
+| 3 | Dos navegadores eligen la misma butaca → el segundo ve el aviso y su mapa se actualiza. Se repite **con `/hubs/*` bloqueado**: debe actualizarse por consulta periódica | H4 |
 | 4 | Puerta: escanear un boleto válido y volver a escanearlo → rechazado | H6 |
 | 5 | Backoffice: crear función → publicar → aparece en la cartelera | H2–H3 |
 
@@ -1518,14 +1533,14 @@ jobs:
 
 `load/compose.load.yaml` pone `ASPNETCORE_ENVIRONMENT=LoadTest` y `RateLimiting__Enabled=false`, porque los 1000 usuarios salen de la misma IP. `load/seed.sql` se escribe en H4: crea la función con el identificador fijo del workflow y una sala de 100 butacas **estándar** (las accesibles responderían `422`).
 
-**Mapa en vivo, cuando se añada SSE.** Hasta donde sé, k6 no trae cliente SSE de serie ⚠️. Para esto basta un script corto de Node que abra conexiones mientras corre la prueba de arriba:
+**Mapa en vivo, cuando se añada SignalR.** k6 abre WebSocket, pero no habla el protocolo de SignalR ⚠️. Para esto basta un script corto de Node con `@microsoft/signalr` que abra conexiones mientras corre la prueba de arriba, con los límites apagados:
 
 | Criterio | Umbral |
 |---|---|
-| Conexiones SSE simultáneas en una función | 500 durante 5 minutos, sin cortes provocados por la API |
+| Conexiones simultáneas en una función | 500 durante 5 minutos, sin cortes provocados por la API |
 | Del *commit* al evento recibido | p95 < 2 s |
 | p95 de `HoldSeats` con esas conexiones abiertas | Sigue < 800 ms |
-| Conexiones a Postgres | **No crecen** con el número de espectadores: si cada flujo consulta la base, el diseño está mal |
+| Conexiones a Postgres | **No crecen** con el número de espectadores: si cada conexión consulta la base, el diseño está mal |
 | Reinicio de la API a mitad | Apaga en menos de 5 s y los clientes vuelven solos |
 | Consulta periódica de `seat-map` con `If-None-Match` (1000 clientes cada 15 s) | p95 < 300 ms y mayoría de respuestas `304` |
 
@@ -1577,7 +1592,7 @@ cinema-booking-system/
 
 **Única diferencia con 03:** el compose local va en la raíz (`compose.yaml`) y no en `deploy/`. Así basta con `docker compose up`, y también lo encuentra solo el soporte de compose de Spring Boot si haces la versión Java.
 
-`global.json`, `Directory.Build.props`, `Directory.Packages.props` y `.editorconfig` están completos en **02 §12.3**; van en `backend/`. Cambia dos cosas: añade `WarningsNotAsErrors` (§3.2) y sustituye `AwesomeAssertions` por `Shouldly` (03 ADR-021) y el paquete `SignalR.StackExchangeRedis` por nada, porque ya no hace falta.
+`global.json`, `Directory.Build.props`, `Directory.Packages.props` y `.editorconfig` están completos en **02 §12.3**; van en `backend/`. Cambia dos cosas: añade `WarningsNotAsErrors` (§3.2) y sustituye `AwesomeAssertions` por `Shouldly` (03 ADR-021) y quita el paquete `SignalR.StackExchangeRedis`: solo hace falta con más de una réplica.
 
 **Añade al `.gitignore`:**
 
@@ -1805,7 +1820,7 @@ Sprint 0 en curso: ver `docs/analisis/02-auditoria-tecnica-dotnet.md` §10 (paso
 6. **Autorización:** cada endpoint la declara. Comprueba también el alcance por complejo y el titular de la reserva.
 7. **Logs:** sin correos, teléfonos, tokens, QR ni cuerpos de petición.
 8. **Migraciones:** compatibles con la versión anterior de la API. Nunca edites una ya fusionada.
-9. **Tiempo real:** SSE sobre consulta periódica. Nada puede depender de que la conexión siga abierta.
+9. **Tiempo real:** SignalR sobre consulta periódica. Los hubs solo suscriben y avisan; las órdenes van por HTTP. Nada puede depender de que la conexión siga abierta.
 
 ## Forma de trabajar
 - Un encargo = un caso de uso o un hallazgo = un PR pequeño. Título en Conventional Commits: `fix(movies): …`.
@@ -1902,7 +1917,7 @@ Las horas son **estimaciones mías sin datos de velocidad** y cuentan solo el tr
 | **Sprint 0** | `global.json`, CPM y analizadores (E1) · `ci.yml`, `security.yml`, Dependabot y protección de `main` (E8) · `compose.yaml`, `.env.example`, Dockerfile (E9) · Taskfile, lefthook, `CLAUDE.md`, plantilla de PR · primeros ADR | 20–28 | Un PR con una prueba rota **no se puede** fusionar, y el proyecto arranca en una máquina limpia con 3 comandos |
 | **A** Cimientos | VPS, `cd.yml` a staging, `migrator`, *smoke test*, copias · OpenAPI versionado y cliente generado | 12–16 | Fusionar en `main` actualiza la demo sin tocar el servidor |
 | **B** Programación | Grafana Cloud con trazas y errores · primeros E2E (recorrido 5) | 6–10 | Sabes en qué consulta se va el tiempo sin abrir el código |
-| **C** Venta | **`load-test.yml` y `verify.sql`** · métricas de negocio · E2E 2 y 3 · latido y cierre de SSE | 12–16 | 1000 usuarios, 100 butacas, **0 dobles ventas**, tres veces seguidas |
+| **C** Venta | **`load-test.yml` y `verify.sql`** · métricas de negocio · E2E 2 y 3 · límites y registros de los hubs | 12–16 | 1000 usuarios, 100 butacas, **0 dobles ventas**, tres veces seguidas |
 | **D** Operación | Fallos provocados (§7.5) · 5 alertas con su *runbook* · correo real · E2E 1 y 4 | 10–14 | Tiras la pasarela en staging y te enteras por la alerta, no por un cliente |
 | **E** Salida | *Sandbox* de la pasarela y después la real · lista de §6.9 · ZAP · restaurar una copia. Si hay ventas reales: Postgres con PITR y OpenTofu | 16–24 | La lista de §6.9 está completa |
 | **F2** | Quartz, PDF y *wallet*, Turnstile, flags por complejo, segunda réplica | — | Solo cuando se cumpla la señal de §2.3 |
@@ -1933,17 +1948,19 @@ Las horas son **estimaciones mías sin datos de velocidad** y cuentan solo el tr
 | Lógica del filtro de cambios, del título del PR y de `ci-ok` | Probada en un repositorio temporal: cambios en docs, backend, `ci.yml`, `main` y base inexistente |
 | Script de k6 2.4.0 contra un simulador correcto y otro defectuoso | Pasa y falla cuando debe (§7.4) |
 | `load/verify.sql` en PostgreSQL 19 (PGlite, en memoria) | 0 filas con datos coherentes; detecta los 3 fallos provocados |
-| `RateLimits.cs`, `Webhook.cs`, `Metrics.cs` con .NET 10 | Compilan sin avisos. Límites, tope SSE y firmas, probados |
-| Apagado de la API con 50 conexiones SSE | Inmediato si se enlaza a `ApplicationStopping`; 30 s si no |
+| `RateLimits.cs`, `Webhook.cs`, `Metrics.cs` con .NET 10 | Compilan sin avisos. Límites, tope de conexiones y firmas, probados |
+| Hub de SignalR en Chromium, a través del `Caddyfile` de §4.3 con TLS y CSP | Conecta por `wss://` sin infracciones de la CSP. Avisos, cortes y reinicio de la API, correctos (05 §3.6) |
+| Apagado de la API con 50 conexiones de SignalR | 27 ms |
+| Filtro de Caddy para el `access_token` | El registro guarda la URL sin el token |
 | Ruta de datos de `postgres:18.7-alpine` | Leída en los metadatos de la imagen |
-| `Caddyfile` de §4.3 con Caddy v2, dominios locales y páginas de prueba | Configuración válida. La CSP sale como se espera en las tres aplicaciones, y solo `/silent-callback.html` admite `iframe`. No se probó el paso de peticiones a la API ni a Keycloak |
+| `Caddyfile` de §4.3 con Caddy v2, dominios locales y páginas de prueba | Configuración válida. La CSP sale como se espera en las tres aplicaciones, y solo `/silent-callback.html` admite `iframe`. No se probó el paso de peticiones a Keycloak |
 
 ### Sin validar ⚠️
 
 - **Ningún workflow se ha ejecutado en GitHub.** Pasan el análisis estático, nada más.
 - **No se ha construido ninguna imagen ni levantado ningún contenedor.** Los Dockerfile suponen la estructura de E1–E2, que aún no existe.
 - `deploy.sh` (solo sintaxis de Bash), `roles.sql`, `smoke.hurl` y `lefthook.yml` no se han probado. Tampoco el acceso a la consola de Keycloak por túnel.
-- SSE a través de Caddy o de un balanceador: los tiempos de espera de §4.4 son de memoria.
+- SignalR a través de un balanceador en la nube, con varias réplicas y con el *backplane*. Los tiempos de espera de §4.4 son de memoria.
 - La prueba de carga contra la API real: es el criterio de salida de H4.
 - Versiones mayores de las *actions*, precios, planes gratuitos, cobertura de las pasarelas por país y requisitos legales o de PCI.
 
@@ -1954,10 +1971,9 @@ Las horas son **estimaciones mías sin datos de velocidad** y cuentan solo el tr
 | Documento | Ajuste |
 |---|---|
 | **02** §12.4 y §12.6 | Usar el Dockerfile, el compose y la CI de aquí |
-| **02** §9.5 y §11.3 | SSE en lugar de SignalR. Ya no hacen falta el *backplane* de Redis ni las sesiones afines |
-| **03** §3.1 | Quitar la excepción `/hubs/*`: con SSE (ADR-018) ya no existe |
+| **02** §9.5 y §11.3 | SignalR solo por WebSocket: sin sesiones afines, y *backplane* solo con más de una réplica |
 | **03** §2.1 | `compose.yaml` en la raíz; `ci.yml` en lugar de `backend-ci.yml` |
-| **03** §4.9 | Límites por IP más holgados para invitados: 60 bloqueos por minuto, 600 peticiones por minuto y 50 conexiones SSE (hoy, 10, 120 y 5). Motivo: el Wi-Fi del cine es una sola IP (§6.5) |
+| **03** §4.9 | Límites por IP más holgados para invitados: 60 bloqueos por minuto, 600 peticiones por minuto y 50 conexiones en vivo. Motivo: el Wi-Fi del cine es una sola IP (§6.5) |
 | **05** | CSP confirmada en Chromium (05 §6.5): `script-src 'self'` basta. Se añadieron `'unsafe-inline'` en estilos y las excepciones de `iframe` para recuperar la sesión |
 
 ---

@@ -1,7 +1,7 @@
 # 04 · Migración a Java y comparativa de stacks — Cinema Booking System
 
 > **Estado del documento:** 2026-12-21. Se apoya en [`01`](01-dominio-y-reglas-de-negocio.md) (reglas `RN-*`), [`02`](02-auditoria-tecnica-dotnet.md) (hallazgos `BUG-*`) y [`03`](03-plan-implementacion-dotnet.md) (plan .NET, `ADR-*`). **El catálogo de endpoints, errores y eventos de 03 §4 es el contrato común** que cumplen los dos backends.
-> **Decisiones que aquí se dan por cerradas** (fijadas en 02 y 03): módulo **Bookings** con el inventario de butacas dentro, **Keycloak**, **checkout alojado** por la pasarela, contrato **`/api/v1`** con OpenAPI y ProblemDetails, **un esquema PostgreSQL por módulo** y **SSE** para el mapa de butacas en los dos backends.
+> **Decisiones que aquí se dan por cerradas** (fijadas en 02 y 03): módulo **Bookings** con el inventario de butacas dentro, **Keycloak**, **checkout alojado** por la pasarela, contrato **`/api/v1`** con OpenAPI y ProblemDetails, **un esquema PostgreSQL por módulo** y avisos en vivo con **SignalR en .NET** y su equivalente en Java, **WebSocket con STOMP** ([§5.8](#58-bloquear-butacas-sin-doble-venta)).
 > **Versiones:** consultadas el 2026-12-21 en Maven Central, npm y NuGet. El código Java de la sección 5 sale de un mini proyecto real; qué se compiló y qué se probó está en [§5.10](#510-qué-se-compiló-qué-se-probó-y-qué-no).
 
 ## Índice
@@ -221,12 +221,12 @@ La columna **.NET** es el destino que fijan 02 y 03, no el código actual. **Spr
 | *Broker*, si hiciera falta | Wolverine o RabbitMQ.Client | Externalización de Modulith, Spring AMQP o Spring Kafka | `quarkus-messaging` | `@nestjs/microservices` |
 | Tareas periódicas | `BackgroundService` + `PeriodicTimer` | `@Scheduled` + ShedLock | `@Scheduled` de `quarkus-scheduler` | `@nestjs/schedule` |
 | Trabajos persistentes | Hangfire | JobRunr o `db-scheduler` | Quartz | BullMQ (exige Redis) |
-| Tiempo real (mapa de butacas) | **SSE** con `TypedResults.ServerSentEvents` | **SSE** con `SseEmitter` (MVC) | **SSE**: `Multi<T>` con `@Produces(SERVER_SENT_EVENTS)` | **SSE** con `@Sse()` y un `Observable` |
+| Tiempo real (mapa, pago, backoffice) | **SignalR**: hubs tipados y grupos | **WebSocket con STOMP**: `@EnableWebSocketMessageBroker` y destinos `/topic/…` | `quarkus-websockets-next`, con los grupos a mano | `@WebSocketGateway` con Socket.IO y sus *rooms* |
 | Caché | `HybridCache` | `@Cacheable` + Caffeine; Redis con varias réplicas | `quarkus-cache` | `@nestjs/cache-manager` |
 | Correo | MailKit | `spring-boot-starter-mail` | `quarkus-mailer` | Nodemailer |
 | Cliente HTTP resistente | `HttpClient` + resiliencia de Microsoft | `RestClient` + Resilience4j | REST Client + SmallRye Fault Tolerance | `undici` + reintentos propios |
 
-> **Decisión común: SSE en los dos backends, no SignalR.** SignalR usa un protocolo propio y no hay servidor oficial para Java, así que un React conectado con `@microsoft/signalr` no podría hablar con Spring. Con SSE el frontend usa el mismo `EventSource` contra cualquiera de los dos, y basta porque el mapa solo recibe mensajes del servidor. El protocolo es el de 03 §4.5.7: `GET /showtimes/{id}/seat-events` emite `seats-changed` con una `version` que sube de uno en uno; si hay un salto, el cliente vuelve a pedir el mapa. Con varias réplicas, cada una debe enterarse de los cambios de las demás: `LISTEN/NOTIFY` de PostgreSQL o Redis pub/sub.
+> **Cada backend usa su herramienta: SignalR en .NET y STOMP en Spring.** No hay servidor oficial de SignalR para Java, así que el frontend necesita un adaptador por backend. Se acepta porque es pequeño y está aislado detrás de `SeatMapChannel`, y porque aprender las dos vale más en un portafolio que evitar una. Lo que no cambia es el contrato: los mismos mensajes, una `version` que sube de uno en uno y, si hay un salto, volver a pedir el mapa. La alternativa común era SSE, con un solo adaptador; sigue siendo válida si algún día sobra complejidad.
 
 ### 3.6 Seguridad
 
@@ -376,6 +376,7 @@ Todas las dependencias se resolvieron contra Maven Central y compilaron juntas. 
     <!-- Web, validación y seguridad (Keycloak como emisor de tokens) -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-websocket</artifactId></dependency>   <!-- ≈ SignalR -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId></dependency>
     <dependency><groupId>org.springdoc</groupId><artifactId>springdoc-openapi-starter-webmvc-ui</artifactId><version>${springdoc.version}</version></dependency>
     <!-- Datos: JPA para escribir (≈ EF Core), JdbcClient para leer (≈ Dapper), Flyway para migrar -->
@@ -1054,6 +1055,103 @@ class JdbcSeatInventory implements SeatInventory {
 
 **Qué simplifica frente a 03 §4.5.3:** no comprueba que la función exista ni esté en venta, no valida las butacas contra el layout, no cotiza, no abandona la reserva anterior del cliente (RN-RES-008) y no exige `Idempotency-Key`. El mini proyecto solo prueba la parte difícil: la concurrencia.
 
+#### Avisar del cambio: el equivalente a SignalR
+
+SignalR no tiene servidor para Java. Lo habitual en Spring es **WebSocket con STOMP** (`spring-boot-starter-websocket`), y es una herramienta distinta que merece la pena aprender. Los mensajes son los mismos que en 03 §4.5.7; cambia cómo se suscribe el cliente:
+
+| SignalR (.NET) | STOMP (Spring) |
+|---|---|
+| `JoinShowtime(id)` añade al grupo y devuelve la versión | Suscribirse a `/topic/showtimes.{id}` y después a `/app/showtimes.{id}`, que contesta la versión |
+| `Clients.Group(…).SeatsChanged(change)` | `SimpMessagingTemplate.convertAndSend("/topic/showtimes.{id}", change)` |
+| El cliente solo puede llamar a los métodos del hub | **El cliente puede publicar en cualquier destino** si no lo impides |
+| Límite de conexiones con `RequireRateLimiting` | No viene de serie: un `HandshakeInterceptor` que cuente por IP, o el proxy |
+| *Backplane* de Redis | Broker externo (RabbitMQ con STOMP) en lugar del simple |
+
+```java
+// bookings/web/RealtimeConfig.java (sin importaciones)
+/** ≈ MapHub en SignalR. Misma ruta /hubs/*: Caddy no cambia entre un backend y otro. */
+@Configuration
+@EnableWebSocketMessageBroker
+class RealtimeConfig implements WebSocketMessageBrokerConfigurer {
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.setPreserveReceiveOrder(true);      // primero se suscribe, luego se contesta la versión
+        registry.addEndpoint("/hubs/showtimes");     // sin orígenes extra: solo el mismo sitio
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/topic").setHeartbeatValue(new long[] {15_000, 15_000}).setTaskScheduler(heartbeats());
+        registry.setApplicationDestinationPrefixes("/app");
+        registry.setPreservePublishOrder(true);      // las versiones llegan en orden
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.setMessageSizeLimit(4 * 1024);
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(new OnlySubscribe());
+    }
+
+    @Bean
+    TaskScheduler heartbeats() { … }                 // ThreadPoolTaskScheduler de un hilo
+
+    /**
+     * TRAMPA: sin esto, cualquier cliente puede enviar a /topic/… y el broker simple lo reparte a todos.
+     * Devuelve null (descarta) en vez de lanzar: con setPreserveReceiveOrder, una excepción no llega al cliente ni cierra.
+     */
+    static class OnlySubscribe implements ChannelInterceptor {
+
+        private static final int MAX_SUBSCRIPTIONS = 10;       // 5 funciones: aviso y versión de cada una
+        private static final Pattern ALLOWED =
+            Pattern.compile("/(topic|app)/showtimes\\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+
+        @Override
+        public @Nullable Message<?> preSend(Message<?> message, MessageChannel channel) {
+            var stomp = StompHeaderAccessor.wrap(message);
+            boolean allowed = switch (stomp.getCommand()) {
+                case SEND -> false;
+                case SUBSCRIBE -> stomp.getDestination() != null && ALLOWED.matcher(stomp.getDestination()).matches()
+                    && open(stomp).size() < MAX_SUBSCRIPTIONS && open(stomp).add(stomp.getSubscriptionId());
+                case UNSUBSCRIBE -> {
+                    open(stomp).remove(stomp.getSubscriptionId());
+                    yield true;
+                }
+                case null, default -> true;                    // CONNECT, DISCONNECT y latidos
+            };
+            return allowed ? message : null;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Set<String> open(StompHeaderAccessor stomp) {
+            return (Set<String>) stomp.getSessionAttributes().computeIfAbsent("subs", k -> ConcurrentHashMap.newKeySet());
+        }
+    }
+}
+
+// bookings/web/ShowtimeMessages.java (extracto)
+    /** ≈ el valor que devuelve JoinShowtime: confirma la suscripción y dice la versión actual. */
+    @SubscribeMapping("/showtimes.{id}")
+    long version(@DestinationVariable UUID id) {
+        return inventory.currentVersion(id);
+    }
+
+// bookings/infrastructure/StompSeatMapNotifier.java (extracto). Se llama después del commit
+        messaging.convertAndSend("/topic/showtimes." + change.showtimeId(), change);
+```
+
+En el frontend solo cambia el adaptador (05 §3.6). Las pantallas y la lógica de versiones son las mismas.
+
+**Tres trampas que me encontré al probarlo:**
+
+1. **Cualquiera puede falsificar avisos.** Con la configuración mínima, un cliente anónimo envía un mensaje a `/topic/showtimes.{id}` y Spring lo reparte a todos los que miran esa función. También puede suscribirse a `/topic/**` y escucharlo todo. Por eso existe `OnlySubscribe`.
+2. **Lanzar una excepción en el interceptor no cierra la conexión** si usas `setPreserveReceiveOrder(true)`: el mensaje se bloquea, pero el cliente no se entera y el log se llena de errores. Es mejor devolver `null`.
+3. **Detrás de Caddy, el WebSocket da `403`** hasta que configuras `server.forward-headers-strategy: native`. Spring compara el origen del navegador (`https://…`) con la dirección que él ve (`http://…`) y los toma por sitios distintos. `native` da por hecho el puerto 443; en local, con otro puerto, hace falta `framework`.
+
 ### 5.9 Pruebas
 
 ```java
@@ -1144,13 +1242,16 @@ El mini proyecto se hizo en una carpeta temporal y **no está en el repositorio*
 
 **Medido en tres arranques, solo como orden de magnitud:** el `.jar` básico arranca en 4–5 s y ocupa unos 290–325 MB de memoria residente en JVM, sin ajustar nada, en un contenedor de 4 CPU.
 
-**Comprobado además en una copia:** el `pom.xml` de §4.2 compila completo; las migraciones por módulo funcionan (un historial por módulo, incluida la carpeta `__root`); `springdoc` y Actuator arrancan con Boot 4.2.1. El fichero Hurl de §6.4 pasa contra el `.jar` en marcha.
+**Avisos en vivo, en otra copia del proyecto.** 5 pruebas más, 32 de 32 en verde: el aviso llega solo a quien mira esa función; una reserva rechazada no avisa ni gasta versión; 50 versiones seguidas llegan en orden; un cliente no puede publicar avisos falsos; no se puede escuchar todo ni más de cinco funciones. Si se quita `OnlySubscribe`, fallan justo las dos últimas. En Chromium, a través de Caddy con TLS y con el adaptador de 05 §3.6, pasa los mismos escenarios que SignalR: aviso, salto de versión, corte, reinicio de la API y cierre.
+
+**Comprobado además en una copia:** el `pom.xml` de §4.2 compila completo (se probó antes de añadir `spring-boot-starter-websocket`); las migraciones por módulo funcionan (un historial por módulo, incluida la carpeta `__root`); `springdoc` y Actuator arrancan con Boot 4.2.1. El fichero Hurl de §6.4 pasa contra el `.jar` en marcha.
 
 **No se probó:**
 - **Java 25**, porque el entorno solo tenía JDK 21.
 - **PostgreSQL 18**, la versión que usa el `compose.yaml` de 03: Docker Hub rechazó la descarga por límite de peticiones.
 - **Seguridad con Keycloak:** la dependencia compila, pero no hay configuración ni pruebas.
-- **SSE, correo, ShedLock, caché e idempotencia HTTP.** Solo se comprobó que las dependencias conviven.
+- **Correo, ShedLock, caché e idempotencia HTTP.** Solo se comprobó que las dependencias conviven.
+- **En los avisos en vivo:** el tope de conexiones por IP, los canales del comprador y del backoffice, y un broker externo.
 - **Fallo y reintento de un evento**, y el comportamiento con **varias réplicas**.
 - **`ETag` / `If-Match`** y las reglas AT-05 y AT-08.
 - **Carga con k6**, imagen nativa y rendimiento comparado con .NET.
@@ -1171,7 +1272,8 @@ El mini proyecto se hizo en una carpeta temporal y **no está en el repositorio*
 | Esquema de PostgreSQL | ✅ Casi todo | Punto de partida: `dotnet ef migrations script --idempotent` de cada módulo, limpiado a mano como `V1__<modulo>.sql` |
 | Tablas técnicas | ❌ | .NET usa `outbox_messages` e `inbox_messages`; Java, `event_publication` |
 | Token de concurrencia | ❌ | .NET usa `xmin`; Java añade una columna `version` |
-| Frontend React | ✅ Tal cual | Solo cambia la URL base |
+| Frontend React | ✅ Casi todo | Cambian la URL base y el adaptador de avisos en vivo, unas 25 líneas (05 §3.6) |
+| Mensajes en vivo (03 §4.5.7) | ✅ Nombre y campos | Cambia el protocolo: SignalR o STOMP |
 | Keycloak | ✅ Mismo *realm* | Mismo emisor y audiencia |
 | Código C# | ❌ | Se traduce el diseño, no el código |
 
@@ -1184,7 +1286,7 @@ La parte Java arranca cuando la equivalente en .NET ya está cerrada y probada. 
 | Paso | Empieza al cerrar | Contenido | Tamaño | Se da por hecho cuando… |
 |---|---|---|---|---|
 | **J0** Cimientos y Movies | **S0.4** (Sprint 0) | Esqueleto de §4, CI, `shared`, `contracts`, seguridad con Keycloak, Movies y géneros | M | La colección Hurl de Movies pasa contra los dos backends |
-| **J1** Bookings mínimo | **S11** (primera compra) | Inventario, bloqueo, vencimiento, mapa y `seat-events` por SSE, con funciones cargadas por datos semilla | M | La prueba de carga k6 de 03 da **0 dobles ventas** en Java |
+| **J1** Bookings mínimo | **S11** (primera compra) | Inventario, bloqueo, vencimiento, mapa y avisos en vivo con STOMP, con funciones cargadas por datos semilla | M | La prueba de carga k6 de 03 da **0 dobles ventas** en Java |
 | **J2** Oferta | S11 | Cinemas, Showtimes y Pricing | L | Cartelera pública idéntica; ejemplos de precio de 01 Anexo B |
 | **J3** Pago y boletos | S14 | Payments con pasarela simulada, boletos, check-in y correo | L | Los E2E de Playwright pasan contra Java sin cambiarlos |
 | **J4** Paridad del MVP | S16 | Cancelaciones, reembolsos, auditoría y límites de peticiones | L | Todo el contrato en verde |
@@ -1292,7 +1394,7 @@ Compilan, parecen funcionar y rompen la paridad. Las cuatro primeras aparecieron
 | 7 | Testcontainers y pruebas de integración | Colección Hurl de Movies en verde | java.testcontainers.org |
 | 8 | Spring Security con OAuth2 y Keycloak | Backoffice protegido. **Fin de J0** | docs.spring.io/spring-security |
 | 9 | Spring Modulith: límites, eventos, reintentos | `contracts` y un evento entre módulos | docs.spring.io/spring-modulith |
-| 10 | Concurrencia, hilos virtuales y SSE | Bloqueo de butacas. **Fin de J1** | Guía de concurrencia de dev.java |
+| 10 | Concurrencia, hilos virtuales y WebSocket con STOMP | Bloqueo de butacas y mapa en vivo. **Fin de J1** | Guía de concurrencia de dev.java |
 
 También merece la pena **Spring Academy** (spring.academy), el sitio de formación del equipo de Spring. Baeldung es muy útil para dudas puntuales, pero comprueba siempre para qué versión de Boot está escrito el artículo.
 
@@ -1338,6 +1440,7 @@ También merece la pena **Spring Academy** (spring.academy), el sitio de formaci
 | 15 | Estado mutable en un `@Service` | Se mezclan datos entre peticiones: es un *singleton* | Beans sin estado |
 | 16 | Usar `@Data` de Lombok en entidades | `equals`/`hashCode` sobre campos mutables | Sin Lombok: `record` y métodos escritos |
 | 17 | Generar una unicidad solo con `existsBy…` | Dos altas a la vez pasan las dos | Índice único + traducción del error ✔ |
+| 18 | STOMP con la configuración mínima | Cualquier cliente publica avisos falsos ✔ | Filtrar lo que envía el cliente (§5.8) |
 
 ✔ = comprobado en el mini proyecto. El resto es comportamiento conocido de Java, Spring e Hibernate.
 
@@ -1366,7 +1469,7 @@ También merece la pena **Spring Academy** (spring.academy), el sitio de formaci
 | `Result` | Unión discriminada propia | `neverthrow` 8.2.0 | Son diez líneas; evita una dependencia con poca actividad |
 | Dinero | `decimal.js` 10.6.0 dentro de `Money` | Enteros en unidad menor | **Nunca `number`** |
 | Tareas y *outbox* | Tabla propia + `@nestjs/schedule` + `SKIP LOCKED` | pg-boss | BullMQ obliga a tener Redis |
-| Mapa en vivo | `@Sse()` | — | Decisión común |
+| Mapa en vivo | `@WebSocketGateway` con Socket.IO | `@Sse()` | Otro adaptador más en el frontend |
 | Autenticación | *Guard* propio con `jose` 6.3.1 | Passport | Valida el JWT de Keycloak |
 | Pruebas | Vitest 5.1.2 + `@testcontainers/postgresql` 12.2.3 | Jest | |
 | Límites entre módulos | `dependency-cruiser` 18.9.1 | Reglas de ESLint o Nx | Imprescindible: `@Module()` no impide importar archivos de otro módulo |

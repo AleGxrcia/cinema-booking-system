@@ -2,7 +2,7 @@
 
 > **Rol:** arquitectura frontend. **Fecha de las versiones:** 21-12-2026.
 > **Fuentes de verdad:** `01-dominio-y-reglas-de-negocio.md` (reglas, códigos `RN-*` y `HU-*`) y **`03-plan-implementacion-dotnet.md`** (contrato HTTP en §3.2 y §4, calendario en §6.3). **Si algo difiere, manda 03.** La equivalencia entre los hitos H0–H7 de 02 y los sprints está en 03 §6.5.
-> **Decisiones cerradas que aquí no se reabren:** API bajo `/api/v1` con OpenAPI y ProblemDetails, Keycloak con PKCE, módulo **Bookings**, **checkout alojado** por la pasarela y **SSE** para el mapa en vivo (03 ADR-018).
+> **Decisiones cerradas que aquí no se reabren:** API bajo `/api/v1` con OpenAPI y ProblemDetails, Keycloak con PKCE, módulo **Bookings**, **checkout alojado** por la pasarela y **SignalR** para los avisos en vivo (03 ADR-018).
 
 ## Cómo leer este documento
 
@@ -33,7 +33,7 @@
 
 - **Tres aplicaciones en un monorepo pnpm**: `web` (público), `backoffice` y `door` (PWA pequeña para la puerta). Comparten el cliente de API, el mapa de butacas y los componentes.
 - **Stack:** React 19, TypeScript 6.0, Vite 8, TanStack Router y Query, React Hook Form con Zod, Tailwind 4 con shadcn/ui, y cliente de API generado con **orval** a partir del OpenAPI.
-- **El frontend no sabe si detrás hay .NET o Java.** Solo depende del OpenAPI y de un canal de tiempo real estándar, **SSE** (§3.6).
+- **Las pantallas no saben si detrás hay .NET o Java.** Dependen del OpenAPI y de una interfaz de avisos en vivo con dos adaptadores: **SignalR** para .NET y **STOMP** para Spring (§3.6).
 - **Mapa de butacas:** botones HTML en una cuadrícula CSS, no Canvas. La selección es local, y las butacas se bloquean al pulsar "Continuar". El tiempo real solo informa: quien decide es el intento de bloqueo (RN-RES-028).
 - **Pago:** la URL de retorno nunca se trata como éxito. La pantalla consulta la reserva hasta que llega a un estado final.
 - **Se puede empezar antes que el backend**, con mocks generados desde el OpenAPI. El contrato está cerrado en 03 y los 10 huecos que planteó el frontend están resueltos (§5.8).
@@ -53,10 +53,11 @@ Proyecto de prueba mínimo, fuera del repositorio: el mapa de butacas, el bloque
 | Vitest 5, Testing Library y MSW 3 | ✅ 12 pruebas en 3 archivos |
 | `vite build` con división de código por ruta | ✅ Paquete principal 102 kB gzip; ruta de butacas 5 kB gzip |
 | axe (reglas WCAG 2.0, 2.1 y 2.2 A/AA) en Chromium, sobre un mapa de 5 butacas | ✅ 0 infracciones |
-| Mapa en vivo por SSE en Chromium, contra un servidor simulado | ✅ Aplica el aviso, se reconecta tras un corte y se recupera de un salto de versión |
+| Mapa en vivo en Chromium, a través de Caddy con TLS y la CSP de 06, contra un hub de **SignalR** (.NET 10) y contra **STOMP** (Spring Boot 4.2) | ✅ Los dos aplican el aviso, se recuperan de un salto de versión, vuelven tras un corte y tras reiniciar la API, y no dejan conexiones abiertas |
+| Aviso del resultado del pago contra un hub de prueba, con el cliente en Node | ✅ Recarga al unirse y con cada cambio; un rechazo del servidor no se reintenta |
 | CSP de 06 §4.3 sobre el build, en Chromium | ⚠️ Scripts, sí; estilos y renovación de sesión, no (§6.5) |
 
-**Sin verificar:** rendimiento con más de 400 butacas, lectores de pantalla reales, zoom táctil, SSE contra la API real o a través de Caddy, inicio de sesión contra Keycloak, checkout alojado, escaneo de QR y PWA, shadcn/ui, Storybook, el monorepo pnpm, los E2E de compra, y las alternativas Next.js, TanStack Start y React Router 8.
+**Sin verificar:** rendimiento con más de 400 butacas, lectores de pantalla reales, zoom táctil, los avisos en vivo contra la API real, inicio de sesión contra Keycloak, checkout alojado, escaneo de QR y PWA, shadcn/ui, Storybook, el monorepo pnpm, los E2E de compra, y las alternativas Next.js, TanStack Start y React Router 8.
 
 ---
 
@@ -97,7 +98,8 @@ frontend/
 ├─ packages/
 │  ├─ api-client/           # salida de orval + mutator + mocks MSW
 │  ├─ ui/                   # tokens y componentes shadcn/ui
-│  ├─ seat-map/             # mapa, sincronización por versión, puerto de tiempo real
+│  ├─ seat-map/             # mapa y sincronización por versión
+│  ├─ realtime/             # conexión a los hubs: SignalR y, para Java, STOMP
 │  ├─ domain-utils/         # dinero, fechas del cine, traducción de códigos de error
 │  └─ config/               # tsconfig, eslint y prettier compartidos
 ├─ pnpm-workspace.yaml
@@ -121,6 +123,7 @@ frontend/
 | Compilación | Vite | 8.4.5 | Rápido, sin servidor propio en producción |
 | Rutas | TanStack Router | 1.171.0 | Parámetros y filtros de URL tipados; muy útil en cartelera y tablas |
 | Datos del servidor | TanStack Query | 5.108.9 | Caché, reintentos, actualización directa desde tiempo real |
+| Avisos en vivo | `@microsoft/signalr` (y `@stomp/stompjs` contra Java) | 11.0.0 / 7.5.0 | El cliente oficial de cada backend, detrás de una interfaz común (§3.6) |
 | Formularios | React Hook Form + Zod | 7.94.0 / 4.6.7 | Maduros; los errores por campo de ProblemDetails encajan bien |
 | Estilos | Tailwind CSS | 4.3.5 | Tokens en CSS, sin coste en ejecución |
 | Componentes | shadcn/ui sobre Radix | CLI 4.24.1 / 1.9.1 | El código queda en el repo y la accesibilidad base viene hecha |
@@ -423,15 +426,83 @@ El servidor valida siempre. La interfaz solo evita el error y lo explica.
 
 ### 3.6 Tiempo real
 
-**SSE sobre consulta periódica** (03 ADR-018 y §4.5.7). La base es pedir el mapa cada 15 segundos, imprescindible desde F5. SSE se añade encima cuando exista `seat-events` (S10) y es prescindible.
+**SignalR sobre consulta periódica** (03 ADR-018 y §4.5.7). La base es pedir el mapa cada 15 segundos, imprescindible desde F5. SignalR se añade encima en S10 y es prescindible.
 
-- **Por qué SSE:** los avisos solo van del servidor al navegador, `EventSource` es nativo y sirve igual contra .NET, Spring y Quarkus.
-- **Eventos:** `seats-changed` con `{ showtimeId, version, changes }`, y un `ping` cada 20 segundos que el cliente ignora sin hacer nada.
-- **No envía `Authorization`.** No importa, porque el mapa es público.
-- **Necesita HTTP/2**, que Caddy activa con TLS (06 §4.4). En local, sin TLS, no abras más de cinco pestañas del mapa.
-- **Límite de 50 conexiones por IP** (06 §6.5). Si el servidor responde `429`, `EventSource` no lo reintenta, y queda la consulta periódica.
+| Hub | Pantalla | Qué hace la web con el aviso | Desde |
+|---|---|---|---|
+| `/hubs/showtimes` | Mapa de butacas | Aplica el cambio, o vuelve a pedir el mapa si falta una versión | S10 |
+| `/hubs/bookings` | Resultado del pago | Vuelve a pedir la reserva. La consulta periódica de esa pantalla sigue activa | S11 |
+| `/hubs/backoffice` | Ocupación en vivo del complejo | Sustituye los totales de esa función | S12 |
 
-El canal queda detrás de una interfaz, de modo que las pantallas no saben cómo llegan los avisos ✅:
+- **Las órdenes van siempre por HTTP.** Ningún hub bloquea butacas ni cobra.
+- **El mapa es público** y no envía ningún token. El hub del backoffice sí, y en un WebSocket solo puede ir en la URL: por eso el registro de la librería está apagado.
+- **50 conexiones por IP** entre los tres hubs (06 §6.5). Si se supera, el cliente lo reintenta cada vez más despacio y mientras tanto queda la consulta periódica.
+- **Peso medido:** el adaptador de SignalR añade unos 16 kB gzip y el de STOMP, unos 6. Se cargan con la ruta que los usa, no en el paquete principal.
+
+**Una sola función gestiona la conexión de los tres hubs** ✅:
+
+```ts
+// packages/realtime/src/hub.ts
+import { HttpTransportType, HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
+
+type Options = {
+  on: Record<string, (message: never) => void>;
+  /** Unirse al grupo y recargar. Se repite en cada reconexión: el servidor no recuerda los grupos. */
+  join: (hub: HubConnection) => Promise<void>;
+  accessToken?: () => string;
+};
+
+// 1, 2, 4… hasta 30 s, más un margen aleatorio para que no vuelvan todos a la vez tras un despliegue
+export const backoffMs = (attempt: number) =>
+  Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5)) + Math.random() * 1_000;
+
+export function connectHub(url: string, { on, join, accessToken }: Options): () => void {
+  // Solo WebSocket y sin negociación. Si no está disponible, queda la consulta periódica.
+  const hub = new HubConnectionBuilder()
+    .withUrl(url, {
+      transport: HttpTransportType.WebSockets,
+      skipNegotiation: true,
+      ...(accessToken && { accessTokenFactory: accessToken }),
+    })
+    .configureLogging(LogLevel.None) // con el nivel de fábrica, el token acaba en la consola
+    .build();
+  let closed = false;
+  let attempt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const retry = () => {
+    if (!closed) timer = setTimeout(() => void start(), backoffMs(attempt++));
+  };
+  const start = async () => {
+    try {
+      await hub.start();
+    } catch {
+      retry(); // no llegó a abrirse: onclose no salta
+      return;
+    }
+    try {
+      await join(hub);
+      attempt = 0;
+    } catch (error) {
+      if (String(error).includes('HubException')) closed = true; // rechazo del servidor: insistir no lo arregla
+      await hub.stop(); // onclose decide si se reintenta
+    }
+  };
+
+  for (const [name, handler] of Object.entries(on)) hub.on(name, handler);
+  // Sin withAutomaticReconnect: no reintenta si el servidor cierra a propósito, y se rinde al cuarto intento
+  hub.onclose(retry);
+  void start();
+
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    void hub.stop();
+  };
+}
+```
+
+El mapa queda detrás de una interfaz, de modo que las pantallas no saben cómo llegan los avisos ✅:
 
 ```ts
 // packages/seat-map/src/channel.ts
@@ -442,17 +513,61 @@ export type SeatMapChannel = {
   ) => () => void;
 };
 
-export const createSseChannel = (baseUrl: string): SeatMapChannel => ({
+// packages/seat-map/src/signalr-channel.ts
+export const createSignalRChannel = (baseUrl: string): SeatMapChannel => ({
+  subscribe: (showtimeId, { onOpen, onDelta }) =>
+    connectHub(`${baseUrl}/hubs/showtimes`, {
+      on: { SeatsChanged: (delta: SeatsChanged) => onDelta(delta) },
+      join: async (hub) => {
+        await hub.invoke('JoinShowtime', showtimeId);
+        onOpen(); // vuelve a pedir el mapa: cubre lo perdido sin conexión
+      },
+    }),
+});
+
+// apps/web/src/features/checkout/watch-booking.ts
+/** Avisa de que la reserva ha cambiado. Quien llama vuelve a pedirla: el aviso no trae los QR. */
+export const watchBooking = (baseUrl: string, bookingId: string, token: string | null, onChange: () => void) =>
+  connectHub(`${baseUrl}/hubs/bookings`, {
+    on: { BookingStatusChanged: () => onChange() },
+    join: async (hub) => {
+      await hub.invoke('JoinBooking', bookingId, token);
+      onChange();
+    },
+  });
+```
+
+**Contra Java solo cambia el adaptador.** La librería de STOMP sí reintenta sin rendirse, así que no necesita código propio ✅:
+
+```ts
+// packages/seat-map/src/stomp-channel.ts
+import { Client, ReconnectionTimeMode } from '@stomp/stompjs';
+
+export const createStompChannel = (baseUrl: string): SeatMapChannel => ({
   subscribe(showtimeId, { onOpen, onDelta }) {
-    const source = new EventSource(`${baseUrl}/api/v1/showtimes/${showtimeId}/seat-events`);
-    source.onopen = onOpen; // también salta en cada reconexión automática
-    source.addEventListener('seats-changed', (e: MessageEvent<string>) => {
-      onDelta(JSON.parse(e.data) as SeatsChanged);
+    const url = new URL('/hubs/showtimes', baseUrl || window.location.origin);
+    url.protocol = url.protocol.replace('http', 'ws');
+
+    const client = new Client({
+      brokerURL: url.href,
+      reconnectDelay: 1_000, // 1, 2, 4… hasta 30 s, sin rendirse
+      maxReconnectDelay: 30_000,
+      reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
+      heartbeatIncoming: 15_000,
+      heartbeatOutgoing: 15_000,
+      onConnect: () => {
+        client.subscribe(`/topic/showtimes.${showtimeId}`, (m) => onDelta(JSON.parse(m.body) as SeatsChanged));
+        // El servidor contesta aquí cuando la suscripción anterior ya vale: desde ahora no se pierde nada
+        client.subscribe(`/app/showtimes.${showtimeId}`, () => onOpen());
+      },
     });
-    return () => source.close();
+    client.activate();
+    return () => void client.deactivate();
   },
 });
 ```
+
+Se elige con `VITE_REALTIME=signalr|stomp` e importación dinámica, para no enviar las dos librerías al navegador.
 
 **Sincronización por versión** ✅ probada:
 
@@ -504,7 +619,7 @@ export function useLiveSeatMap(showtimeId: string, channel: SeatMapChannel) {
 }
 ```
 
-Probado en Chromium contra un servidor simulado ✅: aplica un aviso sin pedir el mapa, recupera lo perdido tras un corte y vuelve a pedirlo si falta una versión. **Falta probarlo contra la API real.**
+Probado en Chromium contra los dos servidores ✅: aplica un aviso sin pedir el mapa, vuelve a pedirlo si falta una versión y recupera lo perdido tras un corte. Se reconecta en uno o dos segundos. **Falta probarlo contra la API real** y con el token de Keycloak en el hub del backoffice.
 
 - **Sin tiempo real, la compra funciona igual.** Consulta cada 15 segundos con el canal cerrado, cada 60 con el canal abierto, y siempre al volver a la pestaña. La de 60 cubre el caso de que se pierda justo el último aviso.
 - Un bloqueo que vence no genera aviso hasta el barrido del servidor, 30 segundos como máximo. Por eso una butaca puede verse libre un poco antes en la consulta que en el canal. No es un error.
@@ -708,6 +823,19 @@ El resultado combina color, icono, texto, vibración y sonido. Quien revisa entr
 
 En el MVP basta con una tabla por sala y un formulario. La línea de tiempo es de solo lectura; **arrastrar funciones queda para F2**, porque el solape lo decide el servidor y el arrastre exige una alternativa accesible.
 
+**Ocupación en vivo (backoffice)**
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ Hoy en Cine Andino                              ● En directo  │
+│ 18:40  Sala 3  La casa del río  ████████████░░░  84/120  70 % │
+│                                 Han entrado 51                │
+│ 19:30  Sala 1  Órbita           ██████░░░░░░░░░  60/150  40 % │
+└──────────────────────────────────────────────────────────────┘
+```
+
+La carga inicial sale de `GET /check-ins/showtimes`, y `/hubs/backoffice` actualiza cada fila. Si se pierde la conexión, el indicador pasa a "Actualizado hace 40 s" y la tabla se pide cada 30 segundos.
+
 **Editor de layout (backoffice)**
 
 ```text
@@ -876,7 +1004,6 @@ Todas las pantallas de compra trabajan con este único `Booking`. Así, cualquie
 | Método | Ruta | Operación | Acceso | Petición → respuesta | Errores que la interfaz trata | Sprint |
 |---|---|---|---|---|---|---|
 | GET | `/showtimes/{showtimeId}/seat-map` | `getSeatMap` | A | → `{ showtimeId, layoutId, version, salesStatus, columns, rows, seats: [{ seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId? }] }`, con `status` `Available` o `Taken` | — | S9 |
-| GET | `/showtimes/{showtimeId}/seat-events` | `subscribeSeatEvents` | A | `text/event-stream`: `seats-changed` con `{ showtimeId, version, changes: [{ seatId, status }] }`, y `ping` cada 20 s | `429`: seguir con la consulta periódica | S10 |
 | POST 🔑 | `/bookings` | `holdSeats` | A | `{ showtimeId, seatIds[], accessibilityDeclared? }` → `201 { booking, bookingToken? }`. El invitado que ya tiene un token lo envía, para sustituir su bloqueo | `409 Booking.Seat.AlreadyTaken` (con `takenSeatIds[]`), `409 Showtime.SalesClosed`, `422 Booking.TooManySeats`, `422 Booking.Seat.AccessibleRequiresDeclaration`, `422 Booking.Seat.CompanionWithoutWheelchair`, `422 Booking.Seat.Unknown` (recargar el mapa), `429` | S8 |
 | GET | `/bookings/{bookingId}` | `getBooking` | T | → `Booking`. Es la consulta de la pantalla de resultado | `404 Booking.NotFound` | S8 |
 | PUT | `/bookings/{bookingId}/ticket-types` | `changeTicketTypes` | T | `{ lines: [{ seatId, ticketTypeCode }] }` → `200 Booking` con el precio nuevo | `409 Booking.HoldExpired`, `409 Booking.InvalidState`, `422 Pricing.TicketType.NotEligibleForClassification`, `422 Booking.MinorRequiresAdult` | S9 |
@@ -907,7 +1034,7 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 |---|---|---|---|---|---|
 | POST 🔑 | `/check-ins` | `checkInTicket` | P `bookings.checkin` | `{ token, cinemaId, gate?, deviceId? }` → `200 { result, seatLabel, auditoriumName, movieTitle, startsAtLocal, notices[], firstUse }` | S13 |
 | POST 🔑 | `/check-ins/manual` | `checkInManually` | P `bookings.checkin` | `{ bookingCode, seatLabel, cinemaId, gate?, deviceId? }` → igual. Para pantallas rotas | S13 |
-| GET | `/check-ins/showtimes?cinemaId=&date=` | `listCheckInShowtimes` | P `bookings.checkin` | → `[{ showtimeId, movieTitle, auditoriumName, startsAtLocal, sold, checkedIn }]` | S13 |
+| GET | `/check-ins/showtimes?cinemaId=&date=` | `listCheckInShowtimes` | P `bookings.checkin` | → `[{ showtimeId, movieTitle, auditoriumName, startsAtLocal, capacity, sold, checkedIn }]`. También es la carga inicial de la ocupación en vivo (§3.6) | S13 |
 
 - `result` es uno de `Valid`, `AlreadyUsed`, `OutsideWindow`, `OtherCinema`, `Voided` o `NotFound`.
 - `notices` trae códigos, y el texto lo pone la app: `CheckId` es "Pedir documento" y `CheckAge`, "Verificar edad".
@@ -951,8 +1078,8 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 | GET · PUT | `/cinemas/{cinemaId}/fee-policy` | `getFeePolicy` · `updateFeePolicy` | `{ mode, amount, refundableOnCustomerCancel }` | S6 |
 | GET · POST | `/tax-policies` | `listTaxPolicies` · `createTaxPolicy` | `{ countryCode, appliesTo, rate, includedInPrice, validFrom }` | S6 |
 | POST | `/pricing/simulate` | `simulatePricing` | Cotización con la regla aplicada en cada paso | S6 |
-| GET | `/showtimes/{showtimeId}/seat-map` | `adminGetSeatMap` | El mapa con `Available`, `Held`, `Sold` y `Blocked` (con motivo) | S12 |
-| POST | `/showtimes/{showtimeId}/seat-blocks` · `/seat-blocks/release` | `blockSeats` · `releaseBlockedSeats` | `{ seatIds[], reason }` · `{ seatIds[] }` → `204` | S12 |
+| GET | `/showtimes/{showtimeId}/seat-map` | `adminGetSeatMap` | El mapa con `Available`, `Held`, `Sold` y `Blocked` (con motivo) | S9 |
+| POST | `/showtimes/{showtimeId}/seat-blocks` · `/seat-blocks/release` | `blockSeats` · `releaseBlockedSeats` | `{ seatIds[], reason }` · `{ seatIds[] }` → `204` | S9 |
 | GET | `/bookings?search=&cinemaId=&showtimeId=&status=&page=&pageSize=` | `adminListBookings` | Busca por código o correo → página. El correo llega enmascarado según el rol | S12 |
 | GET | `/bookings/{bookingId}` | `adminGetBooking` | → `{ booking, timeline[], payments[], checkInAttempts[] }` | S12 |
 | GET | `/payments` · `/payments/{paymentId}` | `adminListPayments` · `adminGetPayment` | Página · detalle con reembolsos y avisos | S16 |
@@ -964,7 +1091,7 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 | GET | `/audit-log?module=&entity=&entityId=&actorId=&from=&to=&page=&pageSize=` | `listAuditLog` | → página de `{ occurredAtUtc, actorName, module, entity, entityId, action, before, after }` | S2 |
 | GET · POST | `/notifications` · `/notifications/{notificationId}/retry` | `adminListNotifications` · `retryNotification` | Correos fallidos y su reenvío | S15 |
 
-- **Nota:** 03 §8 las cubre en S12: `adminGetSeatMap` con BKG-12, y `adminListBookings` y `adminGetBooking` con BKG-18.
+- **Nota:** 03 §8 cubre `adminGetSeatMap` con BKG-12, en S9, y `adminListBookings` y `adminGetBooking` con BKG-18, en S12.
 - **El reembolso manual de una reserva es F2** (RN-PAY-018). En el MVP los reembolsos son automáticos, y Finanzas atiende los que quedan en `ManualReview`. No hay botón "Reembolsar" en la ficha de la reserva.
 - Las operaciones de menos uso (cerrar o reabrir un complejo, dar de baja una sala, quitar un mantenimiento, `acknowledgeRuntimeChange`, `syncPayment`) están en 03 §4 y no cambian ninguna decisión de esta parte.
 
@@ -989,7 +1116,7 @@ Los diez que planteó la primera versión de este documento. 03 §4.13 los respo
 | **G-02** | Ampliar la selección sin chocar con uno mismo | Misma transacción; si falla, se conserva el bloqueo anterior | [§4.5.3](03-plan-implementacion-dotnet.md#453-el-hold-paso-a-paso) |
 | **G-03** | Que un reintento en la puerta no anule un boleto válido | La clave se guarda en la misma transacción que marca el boleto | [§4.5.6](03-plan-implementacion-dotnet.md#456-endpoints-de-personal) |
 | **G-04** | Geometría del mapa | Una sola respuesta con posiciones y estado | [§4.5.5](03-plan-implementacion-dotnet.md#455-endpoints-del-cliente) |
-| **G-05** | Canal en vivo que sirva para .NET y Java | SSE, con consulta periódica como base | [§4.5.7](03-plan-implementacion-dotnet.md#457-mapa-en-vivo-eventos-tareas-y-configuración) |
+| **G-05** | Canal en vivo que sirva para .NET y Java | SignalR en .NET y STOMP en Java, con los mismos mensajes y la consulta periódica como base | [§4.5.7](03-plan-implementacion-dotnet.md#457-tiempo-real-eventos-tareas-y-configuración) |
 | **G-06** | Hora del servidor para el contador | `serverTimeUtc` en `Booking` | [§4.5.5](03-plan-implementacion-dotnet.md#455-endpoints-del-cliente) |
 | **G-07** | Cabeceras CORS | Lista exacta, solo si la web va en otro origen | [§3.2](03-plan-implementacion-dotnet.md#32-contrato-http-adr-004) |
 | **G-08** | Leer la versión para `If-Match` | `version` en el cuerpo del detalle | [§3.2](03-plan-implementacion-dotnet.md#32-contrato-http-adr-004) |
@@ -1099,7 +1226,7 @@ Serví el build de Vite con la primera versión de esa política y lo abrí en C
 | `script-src 'self'` | **Sí** | Vite no genera scripts en línea. Zod prueba si puede usar `eval`; el navegador lo impide y Zod sigue funcionando, pero queda un aviso en el informe | Llamar a `z.config({ jitless: true })` al arrancar. Con eso, ningún aviso |
 | `style-src 'self'` | **No** | sonner y el `Select` de Radix insertan etiquetas `<style>`, y se bloquean: los avisos de sonner salen sin estilo y sin flotar (`position: static`). El atributo `style={{…}}` de React sí funciona | `style-src 'self' 'unsafe-inline'`. Con eso, ninguna infracción |
 | `frame-src https://auth.…` y `frame-ancestors 'none'` | **No**, si la sesión se recupera con un `iframe` (§2.6) | El `iframe` de Keycloak termina en una página de la propia app, y las dos directivas la bloquean | `frame-src 'self' https://auth.…`, y `frame-ancestors 'self'` **solo** en `/silent-callback.html` |
-| `connect-src`, `img-src`, `form-action` | Sí | La API y el SSE van en el mismo origen. A la pasarela se va con `location.assign`, que `form-action` no limita | Añadir el dominio de Sentry a `connect-src` cuando se instale |
+| `connect-src`, `img-src`, `form-action` | Sí | La API y los hubs van en el mismo origen: `'self'` también cubre `wss://` ✅. A la pasarela se va con `location.assign`, que `form-action` no limita | Añadir el dominio de Sentry a `connect-src` cuando se instale |
 
 - **Por qué aceptar `'unsafe-inline'` en estilos:** permite como mucho alterar el aspecto, no ejecutar código. La alternativa es un `nonce` distinto por respuesta, y exige generar `index.html` en cada petición en lugar de servir un archivo.
 - La prueba del `iframe` usó un servidor que imitaba la redirección de Keycloak, no un Keycloak real. Corregir solo `frame-src` no basta: seguía bloqueado hasta cambiar también `frame-ancestors`.
@@ -1176,7 +1303,7 @@ El grueso va en **componente**. Los E2E son pocos, porque son lentos y frágiles
 | Cartelera, detalle, tablas y formularios | Validaciones de solape y precios |
 | Mapa de butacas, selección, contador, conflicto simulado | Carrera real entre dos usuarios |
 | Todas las pantallas del pago | Webhook, pago tardío, reembolso |
-| Avisos por SSE, con un servidor simulado | SSE a través de Caddy |
+| Avisos en vivo, con un `SeatMapChannel` falso | Los tres hubs |
 
 El contrato ya está cerrado en 03 §4. Falta pasarlo a un archivo: se escribe a mano `docs/api/openapi.json` con las operaciones de 03 §4.12, módulo a módulo, y el documento que genera el backend lo sustituye en cuanto existe.
 
@@ -1193,16 +1320,16 @@ Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de
 | **F2** Editor de layout | Cuadrícula, pinceles por tipo, validación, versiones. Nace `packages/seat-map` | 35 | **S3** |
 | **F3** Cartelera y programación | *Primera mitad:* catálogo público, próximos estrenos, parrilla y borradores. *Segunda:* publicar, conflictos y cartelera por cine y fecha con trasnoche | 60 | **S5** la primera · **S7** la segunda |
 | **F4** Tarifas | Tipos de boleto, tarifario, reglas, simulador. "Precio desde" en la cartelera | 35 | **S6** · **S7** para el "precio desde" |
-| **F5** Butacas | Mapa, bloqueo, contador, conflictos y consulta periódica; después, SSE. E2E 2 y 3 | 60 | **S9** · **S10** para SSE |
-| **F6** Compra | Boletos, datos, pasarela simulada, volver atrás, resultado y QR en pantalla; después, consulta de invitado y mis reservas. E2E 1, 4 y 5 | 50 | **S9** tipos de boleto · **S10** checkout · **S11** resultado y QR · **S13** consulta y mis reservas |
+| **F5** Butacas | Mapa, bloqueo, contador, conflictos y consulta periódica; después, avisos en vivo. E2E 2 y 3 | 60 | **S9** · **S10** para los avisos |
+| **F6** Compra | Boletos, datos, pasarela simulada, volver atrás, resultado (con aviso en vivo) y QR en pantalla; después, consulta de invitado y mis reservas. E2E 1, 4 y 5 | 52 | **S9** tipos de boleto · **S10** checkout · **S11** resultado y QR · **S13** consulta y mis reservas |
 | **F7** Puerta | Prueba de cámara, escaneo, resultados, código manual, contador. E2E 6 | 35 | **S13**. La prueba de cámara no necesita API |
-| **F8** Operación | Usuarios y auditoría; bloqueo de butacas; reservas; cancelación por el cliente y por el cine; bandeja de reembolsos. E2E 7 | 45 | **S2** usuarios y auditoría · **S12** bloqueo de butacas · **S14** cancelaciones · **S16** Finanzas. **S12** consulta de reservas |
+| **F8** Operación | Usuarios y auditoría; bloqueo de butacas; reservas; ocupación en vivo del complejo; cancelación por el cliente y por el cine; bandeja de reembolsos. E2E 7 | 51 | **S2** usuarios y auditoría · **S9** bloqueo de butacas · **S12** consulta de reservas y ocupación en vivo · **S14** cancelaciones · **S16** Finanzas |
 | **F9** Salida | Accesibilidad manual, rendimiento, CSP, SEO, pasarela real | 40 | **S15** pasarela real · **S16** cierre |
 
 - **F4 va entre las dos mitades de F3.** Publicar una función exige que tenga precio (RN-SHW-014), y por eso 03 pone Tarifas antes que la cartelera.
 - La primera compra completa en pantalla es posible al cerrar **S11**, el 1 de agosto de 2027 según 03, si F5 y F6 van al día.
 
-**Total: unas 445 horas**, alrededor de 25 semanas a 17,5 h/semana. Si lo hace la misma persona que el backend, 03 §0 calcula el conjunto en unas 1.080 h: unas 62 semanas sin colchón.
+**Total: unas 453 horas**, alrededor de 26 semanas a 17,5 h/semana; hasta S14, el final previsto, unas 413. Si lo hace la misma persona que el backend, 03 §0 calcula el conjunto en unas 995 h hasta S14 y 1.100 h con la fase opcional: unas 57 y 63 semanas sin colchón.
 
 **Orden si trabajas solo:** alterna. Cierra un sprint del backend y haz enseguida su pantalla. Las fechas de 03 no cuentan ese tiempo, así que todo lo posterior se desplaza. A cambio, los fallos del contrato aparecen cuando aún es barato corregirlos.
 

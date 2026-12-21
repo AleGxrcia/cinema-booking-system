@@ -28,6 +28,8 @@
 
 **El norte:** que un cliente compre online una entrada para una función real, pague, reciba un QR y entre a la sala. Sin doble venta, sin cobros sin boleto, y con el cine capaz de cancelar una función y devolver el dinero solo. Ese es el MVP de 01 §11.1, y todo lo que no sirva a ese recorrido espera.
 
+**Para qué se hace:** es un proyecto de **portafolio**. El final previsto es S14, con todo el recorrido funcionando y el pago simulado. Lo que viene después (pasarela en modo de prueba y demo pública) es opcional.
+
 **Dónde estamos:** hay un único módulo (Movies) bien pensado por capas, pero **no ejecuta ningún caso de uso**: no hay endpoints, los handlers no se registran, los comandos no guardan y las consultas Dapper fallan en PostgreSQL (BUG-001, 002, 003 y 009). No hay que tirarlo. Hay que estabilizarlo y usarlo de plantilla.
 
 **El camino:**
@@ -37,13 +39,15 @@
 | Sprint 0 | Lo que existe funciona, tiene tests, CI y seguridad | S0.1–S0.4 | 122 |
 | A · Cimientos y complejos | Outbox, usuarios con roles, complejos, salas y layouts | S1–S3 | 98 |
 | B · Programación y precios | Cartelera pública con precio "desde" | S4–S7 | 125 |
-| C · Venta | Hold, cotización, pago simulado, confirmación y QR | S8–S11 | 132 |
+| C · Venta | Hold, mapa en vivo con SignalR, cotización, pago simulado, confirmación y QR | S8–S11 | 136 |
 | D · Operación | Pagos tardíos, reembolsos, correo, check-in y cancelaciones | S12–S14 | 101 |
-| E · Salida | Pasarela real, endurecimiento y producción | S15–S16 | 59 |
+| **Final previsto** | | **S0.1–S14** | **582** |
+| E · Salida (*opcional*) | Pasarela en modo de prueba, endurecimiento y demo pública | S15–S16 | 64 |
 
-- **Total:** 637 h estimadas en 20 sprints. A **17,5 h/semana** son 40 semanas: del 4 de enero al 10 de octubre de 2027, con un 9 % de colchón. A tiempo completo (unas 32 h efectivas por semana), **unas 22 semanas**.
+- **Total hasta S14:** 582 h en 18 sprints. A **17,5 h/semana** son 36 semanas: del 4 de enero al 12 de septiembre de 2027, con un 8 % de colchón. A tiempo completo (unas 32 h efectivas por semana), **unas 20 semanas**.
+- **Con la fase opcional:** 646 h en 20 sprints, hasta el 10 de octubre de 2027.
 - **Primera compra completa con pasarela simulada:** al final de S11 (1 de agosto de 2027). Es la demo que merece la pena enseñar.
-- **No incluye el frontend.** 05 lo estima en unas 445 h. Si lo hace la misma persona, el total ronda las 1.080 h: unas 62 semanas sin colchón, alternando backend y pantalla en cada hito.
+- **No incluye el frontend.** 05 lo estima en unas 453 h, de las que unas 413 van hasta S14. Si lo hace la misma persona, el total ronda las 995 h hasta S14 y las 1.100 h con la fase opcional: unas 57 y 63 semanas sin colchón, alternando backend y pantalla en cada hito.
 - Son estimaciones previas, sin datos de velocidad. **Recalcula al cerrar S0.4** con las horas reales.
 
 **Las cinco decisiones que más condicionan el plan:**
@@ -52,7 +56,7 @@
 2. **El inventario de butacas vive dentro de Bookings** y lo protege la clave primaria `(showtime_id, seat_id)` (ADR-006). La doble venta se impide en la base de datos, no en el código.
 3. **Pricing se construye antes de publicar funciones**, porque RN-SHW-014 exige que exista precio para publicar. Esto cambia el orden de 02 §11.1.
 4. **Los roles y el alcance por complejo viven en nuestra base de datos**; Keycloak solo autentica (ADR-005).
-5. **Pasarela falsa primero, real al final** (ADR-016). Q-03 debe estar decidida antes de S15, y el alta como comercio conviene pedirla hacia S10.
+5. **Todo se construye con una pasarela falsa** (ADR-016). Una de verdad, en modo de prueba, es opcional y va al final (S15); Q-03 solo hace falta para eso.
 
 ---
 
@@ -75,7 +79,7 @@ Los ADR-001 a 006 conservan la numeración de 02 §10 (E0). Cada uno debe conver
 | D-09 | Hora en el SQL del hold | `held_until < now` | `now()` de PostgreSQL | Parámetro `@NowUtc` desde `TimeProvider` | Con `now()` no se puede probar la expiración adelantando el reloj |
 | D-10 | Eventos publicados | Catálogo amplio (§3) | — | Solo se publican los que **tienen consumidor** en el MVP | Un evento sin consumidor es un contrato que mantener a cambio de nada |
 | D-11 | Duración del Sprint 0 | — | E0–E11 ≈ 5 semanas a tiempo parcial | **≈ 9 semanas** (E11 cae en S1) | La suma de las tallas de 02 da unas 20 jornadas, que no caben en 5 semanas de 15–20 h |
-| D-12 | Tiempo real del mapa | — | SignalR, con SSE como alternativa (§9.5) | **SSE** | Lo piden 04 y 05: es un estándar del navegador, sirve igual con los dos backends y no añade librería al cliente |
+| D-12 | Tiempo real del mapa | — | SignalR, con SSE como alternativa (§9.5) | **SignalR** | El proyecto es de portafolio y aquí SignalR tiene varios usos reales: el mapa, el resultado del pago y el panel del complejo. El coste es un adaptador por backend en el frontend, detrás de `SeatMapChannel` (05 §3.6) |
 | D-13 | Rutas del backoffice | — | `POST /api/v1/movies` protegida (E7) | `/api/v1/admin/movies` | Separa lo público de lo interno: se ve en la ruta qué hay que proteger, y las respuestas públicas y las de gestión no son iguales |
 
 ### 1.2 Decisiones
@@ -99,7 +103,7 @@ Los ADR-001 a 006 conservan la numeración de 02 §10 (E0). Cada uno debe conver
 | **015** QR | Token firmado con HMAC-SHA256: `t1.{ticketId}.{version}.{firma}` (60 caracteres) | Aleatorio guardado como hash; JWT | Se vuelve a calcular cuando haga falta. Subir `token_version` invalida el anterior (RN-TKT-011). Permite validar sin conexión en F3 |
 | **016** Pagos | Puerto `IPaymentGateway`, **checkout alojado**, webhook firmado + consulta de estado | SDK de la pasarela en el dominio; formulario propio | Sin datos de tarjeta (RN-PAY-020). `FakePaymentGateway` desbloquea todo lo demás |
 | **017** Tareas | `BackgroundService` + `PeriodicTimer` + `FOR UPDATE SKIP LOCKED` | Hangfire; Quartz | Suficiente para el MVP y seguro con varias réplicas. Quartz si F2 pide calendario |
-| **018** Tiempo real | **SSE** con `TypedResults.ServerSentEvents` (*Should*) sobre consulta periódica con `ETag` (*Must*) | SignalR; WebSockets | El mapa solo necesita el sentido servidor → cliente, y el mismo frontend debe servir para .NET y Java, donde no hay servidor oficial de SignalR (D-12). Es informativo (RN-RES-028): si el canal cae, se sigue comprando |
+| **018** Tiempo real | **SignalR** (*Must*) sobre consulta periódica con `ETag` (*Must*, sigue siendo la base). Hubs tipados y solo por WebSocket | SSE; WebSocket a mano; solo consulta periódica | Valor de portafolio y varios usos reales (D-12). Los hubs suscriben y avisan; **las órdenes van siempre por HTTP** y, si el canal cae, se sigue comprando (RN-RES-028). Coste: un adaptador por backend en la web, porque no hay servidor oficial de SignalR para Java, que usará WebSocket con STOMP. Contrato en §4.5.7 |
 | **019** Parámetros | `IOptions` por módulo con `ValidateOnStart`. Los de nivel "complejo" son **columnas** de `cinemas` o `auditoriums` | Tabla genérica clave/valor | Tipado y validado. Una tabla de *overrides* genérica, solo si F2 la necesita |
 | **020** Auditoría | Interceptor de EF compartido que escribe `audit_log` en el esquema del módulo | Eventos; triggers | Quién, cuándo, antes y después (RN-USR-008), sin código en cada handler |
 | **021** Tests | xUnit v3, **Shouldly**, Testcontainers, Respawn, NetArchTest, `FakeTimeProvider`, Bogus, k6 | FluentAssertions (licencia comercial) | 02 usa Shouldly en los ejemplos y AwesomeAssertions en los paquetes: se queda Shouldly |
@@ -170,14 +174,14 @@ cinema-booking-system/
     │   │   ├── CinemaBookingSystem.Shared.Application/   # ICommand/IQuery, IDispatcher, decorators, PagedList, ICurrentUser
     │   │   ├── CinemaBookingSystem.Shared.Contracts/     # IIntegrationEvent, IIntegrationEventHandler<T>
     │   │   └── CinemaBookingSystem.Shared.Infrastructure/# ModuleDbContext, outbox/inbox, auditoría, IModule, IEndpoint,
-    │   │                                                 #   ProblemDetails, IdempotencyFilter, Dapper
+    │   │                                                 #   ProblemDetails, IdempotencyFilter, Dapper, BackofficeHub
     │   └── Modules/
     │       ├── Movies/
     │       │   ├── CinemaBookingSystem.Modules.Movies.Domain/          # Movies/, Genres/, Classifications/
     │       │   ├── CinemaBookingSystem.Modules.Movies.Application/     # Movies/Publish/{Command,Handler,Validator}.cs …
     │       │   ├── CinemaBookingSystem.Modules.Movies.Infrastructure/  # Persistence/, Endpoints/, Jobs/, MoviesModule.cs
     │       │   └── CinemaBookingSystem.Modules.Movies.Contracts/       # IMoviesApi, MovieArchivedV1, …
-    │       ├── Cinemas/  Showtimes/  Pricing/  Bookings/  Payments/  Users/     # misma estructura
+    │       ├── Cinemas/  Showtimes/  Pricing/  Bookings/  Payments/  Users/     # misma estructura; Bookings añade Realtime/ (hubs)
     │       └── Notifications/                                          # solo Application e Infrastructure
     └── tests/
         ├── CinemaBookingSystem.Modules.<Modulo>.UnitTests/   # uno por módulo con dominio
@@ -240,14 +244,15 @@ flowchart TB
 | # | Regla |
 |---|---|
 | AT-01 | `*.Domain` solo depende de `Shared.Domain` y del BCL. Ni EF, ni ASP.NET Core, ni Dapper |
-| AT-02 | `*.Application` no depende de ASP.NET Core, EF Core ni de ningún `*.Infrastructure` |
+| AT-02 | `*.Application` no depende de ASP.NET Core (tampoco de SignalR), EF Core ni de ningún `*.Infrastructure` |
 | AT-03 | Un módulo solo puede referenciar de otro módulo su `*.Contracts` |
 | AT-04 | `*.Contracts` solo depende de `Shared.Contracts`, y sus tipos solo exponen primitivos, `Guid`, fechas, enums propios y colecciones de ellos |
 | AT-05 | Las clases `IEndpoint` no dependen de `DbContext`, de repositorios ni de Dapper |
 | AT-06 | Nadie usa `DateTime.Now`, `DateTime.UtcNow` ni `DateTimeOffset.UtcNow` en Domain y Application |
 | AT-07 | Cada `ICommand`, `IQuery` e `IIntegrationEventHandler` tiene exactamente un handler que se puede resolver del contenedor |
-| AT-08 | Todo endpoint declara autorización o `AllowAnonymous` de forma explícita |
+| AT-08 | Todo endpoint y todo hub declara autorización o `AllowAnonymous` de forma explícita |
 | AT-09 | Ningún ensamblado referencia MediatR |
+| AT-10 | Los hubs solo dependen de puertos de lectura: ni `IDispatcher`, ni `DbContext`, ni repositorios. Así ninguno puede convertirse en una puerta trasera para dar órdenes |
 
 ### 2.3 Registro de módulos
 
@@ -262,6 +267,7 @@ public interface IModule
     Assembly ApplicationAssembly { get; }
     Assembly EndpointsAssembly { get; }
     void AddServices(IServiceCollection services, IConfiguration configuration);
+    void MapHubs(IEndpointRouteBuilder app) { }           // solo la implementa quien tenga hubs
 }
 
 public static IServiceCollection AddModules(this IServiceCollection services, IConfiguration cfg, params IModule[] modules)
@@ -282,6 +288,8 @@ public static WebApplication MapModuleEndpoints(this WebApplication app)
     var api = app.MapGroup("/api/v1");
     foreach (var endpoint in app.Services.GetServices<IEndpoint>())
         endpoint.MapEndpoint(api);
+    foreach (var module in app.Services.GetRequiredService<IReadOnlyList<IModule>>())
+        module.MapHubs(app);                              // /hubs/*, fuera de /api/v1
     return app;
 }
 
@@ -317,7 +325,7 @@ La lista de módulos es explícita a propósito: se ve qué hay en el sistema y 
 
 ### 3.1 Cómo leer el catálogo de endpoints
 
-- Todas las rutas llevan el prefijo **`/api/v1`**, salvo `/health/*`, `/openapi/*` y `/scalar/*`.
+- Todas las rutas llevan el prefijo **`/api/v1`**, salvo `/health/*`, `/openapi/*`, `/scalar/*` y los hubs de SignalR, en `/hubs/*` (§4.5.7).
 - **Acceso:**
   - `Anónimo`: sin token.
   - `Autenticado`: cualquier usuario con sesión.
@@ -367,6 +375,8 @@ La lista de módulos es explícita a propósito: se ve qué hay en el sistema y 
 Access-Control-Allow-Headers:  Authorization, Content-Type, Idempotency-Key, If-Match, X-Booking-Token
 Access-Control-Expose-Headers: ETag, Location, Retry-After
 ```
+
+Los hubs no necesitan nada más: se conectan directamente por WebSocket, sin la petición `negotiate`, y CORS no se aplica a esa conexión (comprobado en Chromium desde otro origen).
 
 ### 3.3 Idempotencia
 
@@ -857,7 +867,7 @@ CREATE TABLE bookings.showtime_snapshots (
     check_in_opens_at_utc timestamptz NOT NULL, check_in_closes_at_utc timestamptz NOT NULL,
     currency char(3) NOT NULL, status text NOT NULL CHECK (status IN ('Published','Cancelled')),
     sales_frozen_until_utc timestamptz,
-    inventory_version bigint NOT NULL DEFAULT 0                            -- +1 en cada cambio de butacas; va en el mapa y en SSE
+    inventory_version bigint NOT NULL DEFAULT 0                            -- +1 en cada cambio de butacas; va en el mapa y en SeatsChanged
 );
 CREATE TABLE bookings.layout_snapshots (layout_id uuid PRIMARY KEY, capacity int NOT NULL, seats jsonb NOT NULL);
 
@@ -961,7 +971,7 @@ public async Task<IReadOnlyList<Guid>> TryHoldAsync(Guid showtimeId, IReadOnlyCo
 4. **Abre la transacción**, toma el *advisory lock* y relee el estado de la función.
 5. Si el cliente tenía otra reserva `Held` en esta función, la abandona y libera sus butacas (RN-RES-008). Por eso puede pasar de F11 y F12 a F11, F12 y F13 sin chocar consigo mismo.
 6. `TryHoldAsync`. Si consigue menos de las pedidas, `ROLLBACK` y `409` con `takenSeatIds` (RN-RES-003). La reserva anterior se conserva.
-7. Suma 1 a `inventory_version`, guarda la reserva, hace *commit* y **después** avisa por SSE.
+7. Suma 1 a `inventory_version`, guarda la reserva, hace *commit* y **después** avisa con `ISeatMapNotifier` (§4.5.7). Nunca antes: un `ROLLBACK` dejaría anunciada una butaca que nadie tiene.
 
 **Orden de bloqueo, siempre el mismo:** primero el *advisory lock* de la función y después la fila de la reserva. Vale para el hold, la confirmación, el barrido y la cancelación. Al revés, el barrido y un hold podrían bloquearse mutuamente.
 
@@ -1017,7 +1027,6 @@ Una sola cabecera, **`X-Booking-Token`**, con un token que firma el servidor. Ti
 | Método y ruta | Acceso | Cuerpo → respuesta | Errores propios |
 |---|---|---|---|
 | `GET /showtimes/{showtimeId}/seat-map` | Anónimo | → `{showtimeId, layoutId, version, salesStatus, columns, rows, seats:[{seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId?}]}`. `status` ∈ `Available`, `Taken`. Lleva `ETag` y `Cache-Control: no-cache`: el sondeo cada 15 s casi siempre recibe un `304` | |
-| `GET /showtimes/{showtimeId}/seat-events` | Anónimo | → `text/event-stream` (§4.5.7) | |
 | `POST /bookings` **Idem.** | Anónimo o autenticado | `{showtimeId, seatIds[], accessibilityDeclared?}` → `201 {booking, bookingToken?}`. `bookingToken`, solo para invitados | `409 Booking.Seat.AlreadyTaken` con `takenSeatIds[]`, `409 Showtime.SalesClosed`, `422 Booking.TooManySeats`, `422 Booking.Seat.AccessibleRequiresDeclaration`, `422 Booking.Seat.CompanionWithoutWheelchair`, `422 Booking.Seat.Unknown` |
 | `GET /bookings/{bookingId}` | Titular | → `Booking`. Es la ruta que se consulta al volver de la pasarela | |
 | `PUT /bookings/{bookingId}/ticket-types` | Titular | `{lines:[{seatId, ticketTypeCode}]}` → `200 Booking` con el precio nuevo | `409 Booking.HoldExpired`, `409 Booking.InvalidState`, `422 Pricing.TicketType.NotEligibleForClassification`, `422 Booking.MinorRequiresAdult` |
@@ -1045,7 +1054,7 @@ Una sola cabecera, **`X-Booking-Token`**, con un token que firma el servidor. Ti
 | `POST /admin/showtimes/{showtimeId}/seat-blocks/release` | `seats.block` ⓒ | `{seatIds[]}` → `204` | |
 | `POST /check-ins` **Idem.** | `bookings.checkin` ⓒ | `{token, cinemaId, gate?, deviceId?}` → `200` con el veredicto | |
 | `POST /check-ins/manual` **Idem.** | `bookings.checkin` ⓒ | `{bookingCode, seatLabel, cinemaId, gate?, deviceId?}` → igual. Para pantallas rotas | |
-| `GET /check-ins/showtimes?cinemaId=&date=` | `bookings.checkin` ⓒ | → `[{showtimeId, movieTitle, auditoriumName, startsAtLocal, sold, checkedIn}]` | |
+| `GET /check-ins/showtimes?cinemaId=&date=` | `bookings.checkin` ⓒ | → `[{showtimeId, movieTitle, auditoriumName, startsAtLocal, capacity, sold, checkedIn}]`. Es la carga inicial del panel que refresca `/hubs/backoffice` | |
 
 Liberar butacas es un `POST …/release` y no un `DELETE` con cuerpo, que algunos proxies descartan y que OpenAPI desaconseja.
 
@@ -1060,58 +1069,124 @@ Liberar butacas es un `POST …/release` y no un `DELETE` con cuerpo, que alguno
 - **`cinemaId` es obligatorio** aunque el usuario tenga alcance: quien trabaja en dos complejos no debe aceptar en uno un boleto del otro (RN-TKT-005).
 - La unicidad la garantiza `UPDATE … SET status = 'CheckedIn' WHERE id = @id AND status = 'Issued'`: solo un lector ve una fila afectada (RN-TKT-003). En la **misma transacción** se guarda el intento con su `request_key`, de modo que repetir un escaneo por fallo de red devuelve otra vez `Valid`.
 
-#### 4.5.7 Mapa en vivo, eventos, tareas y configuración
+#### 4.5.7 Tiempo real, eventos, tareas y configuración
 
-**`GET /showtimes/{showtimeId}/seat-events`** emite `seats-changed` con `{showtimeId, version, changes:[{seatId, status}]}`, donde `version` sube de uno en uno. Si el cliente detecta un salto, vuelve a pedir el mapa.
+**Contrato de los hubs** (ADR-018). SignalR solo gestiona suscripciones y avisa: **ningún método bloquea butacas ni cobra**.
+
+| Hub | Quién entra | El cliente llama a | El servidor avisa con | Grupo |
+|---|---|---|---|---|
+| `/hubs/showtimes` | Anónimo | `JoinShowtime(showtimeId)` → versión actual · `LeaveShowtime(showtimeId)` | `SeatsChanged {showtimeId, version, changes:[{seatId, status}]}`, con `status` ∈ `Available`, `Taken` | `showtime:{id}` |
+| `/hubs/bookings` | Titular: se comprueba en cada `JoinBooking` | `JoinBooking(bookingId, token)` → estado actual | `BookingStatusChanged {bookingId, status}` | `booking:{id}` |
+| `/hubs/backoffice` (*Should*) | JWT, y `bookings.checkin` ⓒ en cada `JoinCinema` | `JoinCinema(cinemaId)` · `LeaveCinema(cinemaId)` | `OccupancyChanged {showtimeId, capacity, sold, checkedIn}` | `cinema:{id}` |
+
+- **`version` sube de uno en uno**, y cada subida emite su aviso aunque `changes` vaya vacío (una butaca que pasa de bloqueada a vendida sigue siendo `Taken`). Si el cliente ve un salto, vuelve a pedir el mapa.
+- **`token` es el de `X-Booking-Token`** y se valida igual que por HTTP (§4.5.4); con sesión iniciada va `null`. Viaja dentro del mensaje y no en la URL. El aviso solo lleva el estado: la web pide después `GET /bookings/{bookingId}`, que trae los QR.
+- **`OccupancyChanged` lleva totales, no diferencias**: perder uno no descuadra nada. Los valores iniciales salen de `GET /check-ins/showtimes`, con el mismo permiso. El hub vive en `Shared.Infrastructure` y no en Bookings, para que otros módulos puedan añadir sus avisos.
+- **Los errores** son `HubException` con el `code` del catálogo. El cliente lo recibe al final de `error.message`: `… HubException: Showtime.NotFound`.
+- En Java los mensajes son los mismos, sobre STOMP (04).
+
+**Application solo conoce el puerto.** SignalR queda en Infrastructure:
 
 ```csharp
-// Se llama DESPUÉS del commit. Si el canal está lleno se descarta lo más antiguo: el salto de versión hace recargar al cliente.
-public void Publish(SeatsChanged change)
+// Bookings.Application
+public sealed record SeatChange(Guid SeatId, string Status);
+public sealed record SeatsChanged(Guid ShowtimeId, long Version, IReadOnlyList<SeatChange> Changes);
+public interface ISeatMapNotifier { void SeatsChanged(SeatsChanged change); }               // no espera ni lanza
+public interface ISeatMapVersions { Task<long?> GetAsync(Guid showtimeId, CancellationToken ct); }   // null: la función no existe
+
+// Bookings.Infrastructure/Realtime
+public interface IShowtimeClient { Task SeatsChanged(SeatsChanged change); }
+
+public sealed class ShowtimeHub(ISeatMapVersions versions) : Hub<IShowtimeClient>
 {
-    if (!_byShowtime.TryGetValue(change.ShowtimeId, out var subscribers)) return;
-    foreach (var channel in subscribers.Values) channel.Writer.TryWrite(change);
+    private const int MaxShowtimes = 5;
+    public static string Group(Guid showtimeId) => $"showtime:{showtimeId}";
+    private HashSet<Guid> Joined => (HashSet<Guid>)(Context.Items["joined"] ??= new HashSet<Guid>())!;
+
+    public async Task<long> JoinShowtime(Guid showtimeId)
+    {
+        if (!Joined.Contains(showtimeId) && Joined.Count >= MaxShowtimes) throw new HubException("Realtime.TooManySubscriptions");
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, Group(showtimeId));              // primero el grupo y después la versión:
+        var version = await versions.GetAsync(showtimeId, Context.ConnectionAborted);       // al revés se perdería un aviso intermedio
+        if (version is null)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(showtimeId));
+            throw new HubException("Showtime.NotFound");
+        }
+        Joined.Add(showtimeId);
+        return version.Value;
+    }
+
+    public Task LeaveShowtime(Guid showtimeId)
+    {
+        Joined.Remove(showtimeId);
+        return Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(showtimeId));
+    }
 }
 
-public async IAsyncEnumerable<SseItem<SeatsChanged?>> Subscribe(
-    Guid showtimeId, TimeSpan heartbeat, [EnumeratorCancellation] CancellationToken ct)
+// Una cola en medio: un cliente lento no retrasa la respuesta de quien está comprando
+public sealed class SeatMapBroadcaster(IHubContext<ShowtimeHub, IShowtimeClient> hub, ILogger<SeatMapBroadcaster> logger)
+    : BackgroundService, ISeatMapNotifier
 {
-    var channel = Channel.CreateBounded<SeatsChanged>(new BoundedChannelOptions(32) { FullMode = BoundedChannelFullMode.DropOldest });
-    var id = Guid.NewGuid();
-    var subscribers = _byShowtime.GetOrAdd(showtimeId, _ => new());
-    subscribers[id] = channel;
-    try
+    private readonly Channel<SeatsChanged> _queue = Channel.CreateBounded<SeatsChanged>(
+        new BoundedChannelOptions(10_000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+
+    public void SeatsChanged(SeatsChanged change) => _queue.Writer.TryWrite(change);        // se llama después del commit
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        yield return new SseItem<SeatsChanged?>(null, "ping");            // abre la respuesta en el acto
-        while (!ct.IsCancellationRequested)
+        await foreach (var change in _queue.Reader.ReadAllAsync(stoppingToken))
         {
-            SeatsChanged? next = null;
-            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
-            {
-                wait.CancelAfter(heartbeat);
-                try { next = await channel.Reader.ReadAsync(wait.Token); }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-            }
-            yield return next is null
-                ? new SseItem<SeatsChanged?>(null, "ping")
-                : new SseItem<SeatsChanged?>(next, "seats-changed") { EventId = next.Version.ToString() };
+            try { await hub.Clients.Group(ShowtimeHub.Group(change.ShowtimeId)).SeatsChanged(change).WaitAsync(TimeSpan.FromSeconds(1), stoppingToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Aviso {Version} no entregado a todos", change.Version); }
         }
     }
-    finally { subscribers.TryRemove(id, out _); }
 }
-
-app.MapGet("showtimes/{showtimeId:guid}/seat-events", (Guid showtimeId, SeatEventsBroker broker, HttpResponse res, CancellationToken ct) =>
-{
-    res.Headers["X-Accel-Buffering"] = "no";                              // que el proxy no acumule la respuesta
-    return TypedResults.ServerSentEvents(broker.Subscribe(showtimeId, TimeSpan.FromSeconds(20), ct));
-}).AllowAnonymous().WithName("subscribeSeatEvents");
 ```
 
-> **Ejecutado** en .NET 10 con `curl` y un suscriptor: llegan `ping`, `seats-changed` v42 y v43 en orden, y el `ping` periódico. No se probó con un navegador, con varias réplicas ni con carga.
+Registro y autenticación:
 
-- El latido es un evento `ping` y no un comentario SSE: `TypedResults.ServerSentEvents` solo escribe elementos, y `EventSource` ignora los tipos sin *listener*.
+```csharp
+services.AddSignalR(o => { o.KeepAliveInterval = TimeSpan.FromSeconds(15); o.MaximumReceiveMessageSize = 4 * 1024; });
+
+app.MapHub<ShowtimeHub>("/hubs/showtimes", o => o.Transports = HttpTransportType.WebSockets)
+   .RequireRateLimiting("hubs").DisableHttpMetrics().AllowAnonymous();        // sin métricas HTTP: una conexión de una hora no es una petición lenta
+// BookingHub, en /hubs/bookings, se registra igual que el público
+app.MapHub<BackofficeHub>("/hubs/backoffice", o => { o.Transports = HttpTransportType.WebSockets; o.CloseOnAuthenticationExpiration = true; })
+   .RequireRateLimiting("hubs").DisableHttpMetrics().RequireAuthorization();
+
+// AddJwtBearer: un WebSocket del navegador no puede llevar la cabecera Authorization. El token de la URL solo vale bajo /hubs
+options.Events = new JwtBearerEvents
+{
+    OnMessageReceived = ctx =>
+    {
+        if (ctx.HttpContext.Request.Path.StartsWithSegments("/hubs") && ctx.Request.Query["access_token"] is [{ Length: > 0 } token])
+            ctx.Token = token;
+        return Task.CompletedTask;
+    }
+};
+```
+
+**En el servidor**
+
+- **Solo WebSocket, sin negociación.** Cada conexión es una única petición: el límite por IP cuenta bien y no hacen falta sesiones afines. Quien no tenga WebSocket se queda con la consulta periódica.
+- **Límites:** 50 conexiones abiertas por IP sumando los tres hubs (06 §6.5), 5 funciones por conexión y mensajes de 4 KB como máximo.
+- **El `access_token` acaba en los registros si no se evita.** Con la configuración de fábrica, ASP.NET Core escribe la URL completa: hay que subir `Microsoft.AspNetCore.Hosting.Diagnostics` a `Warning` y revisar también el registro del proxy y las trazas.
+- **`CloseOnAuthenticationExpiration`** corta la conexión cuando caduca el token. Sin él, a quien se le quite un rol seguiría recibiendo avisos mientras no cierre la pestaña.
+- **Dentro de un hub, la identidad sale de `Context.User`**, no de `IHttpContextAccessor`. El guardia de alcance (§4.7) debe aceptar el usuario como parámetro.
+- **Dos avisos pueden cruzarse**, porque salen después de cada *commit*. No importa: el adelantado parece un salto y recarga el mapa, y el atrasado se ignora por su versión.
 - **Un hold que vence sin que nadie lo toque no genera aviso** hasta el barrido (30 s como máximo). El `GET` del mapa sí lo muestra libre enseguida, porque compara con el reloj. Por eso el `ETag` es `"{version}-{holds vencidos sin barrer}"` y no solo la versión.
-- Hace falta **HTTP/2** en el proxy: con HTTP/1.1 el navegador limita a unas 6 conexiones por dominio.
-- Con más de una réplica, el aviso debe llegar a todas: `LISTEN/NOTIFY` de PostgreSQL es suficiente y no añade servicios.
+- **Una sola réplica: sin *backplane*.** Con dos o más, un aviso solo llegaría a los clientes de la réplica que lo emite; se arregla con el *backplane* de Redis (`AddStackExchangeRedis`). Es un buen ejercicio de portafolio, fuera del MVP.
+
+**En el cliente** (código en 05 §3.6)
+
+- Transporte `WebSockets` con `skipNegotiation`, y **sin `withAutomaticReconnect`**: no reintenta si el servidor cierra a propósito y se rinde tras el cuarto intento. Se reintenta desde `onclose` a los 1, 2, 4… 30 s, más un margen aleatorio.
+- **Una reconexión no conserva los grupos.** Siempre se repite `JoinShowtime` y se vuelve a pedir el mapa.
+- Consulta cada 15 s con el canal cerrado y cada 60 s con el canal abierto.
+- Nivel de registro `None` o `Warning`: con el de fábrica, la librería escribe la URL, token incluido, en la consola del navegador.
+
+> **Ejecutado** en .NET 10 con el cliente oficial `@microsoft/signalr` 11.0.0, datos en memoria y una sola réplica. Dos clientes de una función reciben el aviso y un tercero, en otra, no; un salto de versión se detecta y recarga el mapa; la conexión 51 de una IP se rechaza y al cerrar una vuelve a haber hueco; el sexto `JoinShowtime` da error sin cerrar la conexión. En el hub del comprador, sin token no se entra y con él llega el cambio de estado. En el de backoffice, un complejo ajeno se rechaza, el token de la URL no sirve en `/api` y la conexión se cierra al caducar. También funciona en Chromium a través de Caddy con TLS, y la API se detiene en 27 ms con 50 conexiones abiertas. **No probado:** los hubs contra la base de datos, el token de reserva firmado (se usó uno fijo), un JWT emitido por Keycloak (se firmó en local), el *backplane* ni la carga.
 
 **Eventos**
 
@@ -1131,7 +1206,7 @@ app.MapGet("showtimes/{showtimeId:guid}/seat-events", (Guid showtimeId, SeatEven
 #### 4.5.8 Tests clave y DoD
 
 - **Unitarios:** todas las transiciones de 01 §6.5 y las dos nuevas; extensión única del hold (RN-RES-006) y su tope; elegibilidad y menor acompañado.
-- **Integración:** 50 peticiones en paralelo sobre la misma butaca → 1 éxito y 49 `409`; hold vencido que se recupera **sin** el barrido (`FakeTimeProvider`); el barrido y una confirmación a la vez; `PaymentSucceeded` duplicado → un solo juego de boletos; pago tardío con y sin butacas libres; dos lectores con el mismo QR a la vez; el mismo escaneo repetido con su clave sigue siendo `Valid`; cambiar F11 y F12 por F11, F12 y F13, y que un fallo conserve las primeras; `ShowtimePublished` y `ShowtimeCancelled` recibidos al revés.
+- **Integración:** 50 peticiones en paralelo sobre la misma butaca → 1 éxito y 49 `409`; hold vencido que se recupera **sin** el barrido (`FakeTimeProvider`); el barrido y una confirmación a la vez; `PaymentSucceeded` duplicado → un solo juego de boletos; pago tardío con y sin butacas libres; dos lectores con el mismo QR a la vez; el mismo escaneo repetido con su clave sigue siendo `Valid`; cambiar F11 y F12 por F11, F12 y F13, y que un fallo conserve las primeras; **hubs:** dos clientes en la misma función y uno en otra, un hold deshecho no avisa, un avisador que falla no rompe la compra, `JoinBooking` con el token de otra reserva → `Booking.NotFound` y `JoinCinema` de un complejo ajeno → `Common.CinemaOutOfScope`; `ShowtimePublished` y `ShowtimeCancelled` recibidos al revés.
 - **Carga (k6):** la prueba de 06 §7.4 (1000 usuarios contra 100 butacas). No basta con buscar butacas repetidas en `seat_allocations` ni en `tickets`: sus índices únicos hacen que salga siempre 0. Lo que se comprueba es la **coherencia entre tablas**, con `load/verify.sql`: una butaca en dos reservas activas, una reserva activa sin su butaca asignada o una asignación huérfana → **0 filas**.
 - **DoD:** §3.6 + la prueba de carga pasa + los tests anteriores en verde 20 veces seguidas (los fallos de concurrencia son intermitentes).
 
@@ -1220,7 +1295,7 @@ CREATE TABLE payments.provider_webhook_events (
 **Configuración** (`Payments`): `Provider=Fake`, `PaymentAttemptTtlMinutes=15`, `RefundMaxRetries=5`, y los secretos del proveedor. `ValidateOnStart` **impide arrancar en producción con `Provider=Fake`**.
 
 **Tests clave:** matriz de avisos duplicados, desordenados (`Failed` tras `Succeeded`) y sin firma; importe distinto → no confirma y alerta; la pasarela se cae al crear el checkout; un reembolso que falla 5 veces acaba en `ManualReview`; el mismo evento de cancelación dos veces → un solo reembolso.
-**DoD:** §3.6 + la suite de contrato de `IPaymentGateway` pasa con la falsa y, en S15, **la misma suite** pasa contra el *sandbox* real.
+**DoD:** §3.6 + la suite de contrato de `IPaymentGateway` pasa con la falsa. Si se hace S15 (opcional), **la misma suite** pasa contra el modo de prueba del proveedor.
 
 ---
 
@@ -1347,7 +1422,7 @@ El token del QR **no se guarda** en `data`: el emisor lo pide a `IBookingsApi.Ge
 
 `PlatformCleanupWorker` (cada hora) borra lo caducado: idempotencia (24 h), y outbox e inbox procesados (14 días).
 
-**Configuración del host** (`App`): `PublicWebBaseUrl` (enlaces de los correos y retorno de la pasarela), `TermsUrl`, `DefaultLocale`, `NowShowingHorizonDays=7` y `Cors:AllowedOrigins[]`. `GET /check-ins/*` y `GET /admin/bookings` no registran la *query string* en los logs, porque puede llevar un correo.
+**Configuración del host** (`App`): `PublicWebBaseUrl` (enlaces de los correos y retorno de la pasarela), `TermsUrl`, `DefaultLocale`, `NowShowingHorizonDays=7` y `Cors:AllowedOrigins[]`. `GET /check-ins/*` y `GET /admin/bookings` no registran la *query string* en los logs, porque puede llevar un correo; `/hubs/*` tampoco, porque lleva el `access_token`.
 
 **Límites de peticiones** (`AddRateLimiter`; valores y código en 06 §6.5):
 
@@ -1356,7 +1431,7 @@ El token del QR **no se guarda** en `data`: el emisor lo pide a `IBookingsApi.Ge
 | `POST /bookings` | 10/min por usuario | 60/min |
 | `POST …/checkout` | 5/min por reserva | 5/min por reserva |
 | `lookup` y `cancellation-link` | 5 cada 15 min por IP | 5 cada 15 min |
-| `seat-events` (SSE) | 50 conexiones abiertas a la vez por IP | 50 |
+| `/hubs/*` | 50 conexiones abiertas a la vez por IP | 50 |
 | Toda la API | 600/min por IP | 600/min |
 | Webhooks | 300/min por proveedor | — |
 
@@ -1377,7 +1452,7 @@ Es la lista cerrada que consumen el frontend (`05`) y la versión Java (`04`). U
 | Payments | `Webhook.InvalidSignature` | | `Payment.NotFound`, `Refund.NotFound` | `Payment.AlreadyProcessed`, `Refund.InvalidState` | | `Payment.GatewayUnavailable` |
 | Users | | | `User.NotFound` | `User.Role.LastAdmin` | `User.Role.CinemaRequired` | |
 
-Además: `401` y `428` (falta `If-Match`) sin código propio, y `429` como `Common.TooManyRequests`.
+Además: `401` y `428` (falta `If-Match`) sin código propio, y `429` como `Common.TooManyRequests`. Los hubs usan estos mismos códigos y uno propio, `Realtime.TooManySubscriptions`.
 
 ### 4.11 Catálogo de eventos de integración
 
@@ -1405,7 +1480,7 @@ El correo del cliente viaja en los eventos, así que `outbox_messages` contiene 
 
 ### 4.12 Índice de `operationId`
 
-Los 108 endpoints del contrato, con el nombre que deben usar **los dos backends**. Está comprobado con un script que coincide con las tablas anteriores. Quedan fuera los técnicos (`/health`, `/openapi`, `/scalar`) y la pasarela falsa.
+Los 107 endpoints del contrato, con el nombre que deben usar **los dos backends**. Está comprobado con un script que coincide con las tablas anteriores. Quedan fuera los técnicos (`/health`, `/openapi`, `/scalar`) y la pasarela falsa.
 
 | Módulo | Operaciones |
 |---|---|
@@ -1413,12 +1488,12 @@ Los 108 endpoints del contrato, con el nombre que deben usar **los dos backends*
 | Cinemas | `listCinemas` GET `/cinemas` · `getCinema` GET `/cinemas/{cinemaId}` · `adminListCinemas` GET `/admin/cinemas` · `createCinema` POST `/admin/cinemas` · `adminGetCinema` GET `/admin/cinemas/{cinemaId}` · `updateCinema` PUT `/admin/cinemas/{cinemaId}` · `replaceOperatingHours` PUT `/admin/cinemas/{cinemaId}/operating-hours` · `closeCinema` POST `/admin/cinemas/{cinemaId}/close` · `reopenCinema` POST `/admin/cinemas/{cinemaId}/reopen` · `listAuditoriums` GET `/admin/cinemas/{cinemaId}/auditoriums` · `createAuditorium` POST `/admin/cinemas/{cinemaId}/auditoriums` · `getAuditorium` GET `/admin/auditoriums/{auditoriumId}` · `updateAuditorium` PUT `/admin/auditoriums/{auditoriumId}` · `addMaintenance` POST `/admin/auditoriums/{auditoriumId}/maintenance` · `removeMaintenance` DELETE `/admin/auditoriums/{auditoriumId}/maintenance/{maintenanceId}` · `decommissionAuditorium` POST `/admin/auditoriums/{auditoriumId}/decommission` · `reactivateAuditorium` POST `/admin/auditoriums/{auditoriumId}/reactivate` · `createLayout` POST `/admin/auditoriums/{auditoriumId}/layouts` · `getLayout` GET `/admin/layouts/{layoutId}` · `replaceLayoutSeats` PUT `/admin/layouts/{layoutId}/seats` · `publishLayout` POST `/admin/layouts/{layoutId}/publish` · `deleteLayoutDraft` DELETE `/admin/layouts/{layoutId}` |
 | Showtimes | `getCinemaBillboard` GET `/cinemas/{cinemaId}/showtimes` · `listMovieShowtimes` GET `/movies/{movieId}/showtimes` · `getShowtime` GET `/showtimes/{showtimeId}` · `getCinemaSchedule` GET `/admin/cinemas/{cinemaId}/schedule` · `createShowtime` POST `/admin/showtimes` · `adminGetShowtime` GET `/admin/showtimes/{showtimeId}` · `updateShowtime` PUT `/admin/showtimes/{showtimeId}` · `deleteShowtimeDraft` DELETE `/admin/showtimes/{showtimeId}` · `publishShowtime` POST `/admin/showtimes/{showtimeId}/publish` · `getCancellationImpact` GET `/admin/showtimes/{showtimeId}/cancellation-impact` · `cancelShowtime` POST `/admin/showtimes/{showtimeId}/cancel` · `listShowtimeConflicts` GET `/admin/showtimes/conflicts` · `acknowledgeRuntimeChange` POST `/admin/showtimes/{showtimeId}/acknowledge-runtime` |
 | Pricing | `listTicketTypes` GET `/admin/ticket-types` · `upsertTicketType` PUT `/admin/ticket-types/{code}` · `listPriceLists` GET `/admin/cinemas/{cinemaId}/price-lists` · `createPriceList` POST `/admin/cinemas/{cinemaId}/price-lists` · `getPriceList` GET `/admin/price-lists/{priceListId}` · `updatePriceList` PUT `/admin/price-lists/{priceListId}` · `publishPriceList` POST `/admin/price-lists/{priceListId}/publish` · `deletePriceListDraft` DELETE `/admin/price-lists/{priceListId}` · `getDayParts` GET `/admin/cinemas/{cinemaId}/day-parts` · `replaceDayParts` PUT `/admin/cinemas/{cinemaId}/day-parts` · `getFeePolicy` GET `/admin/cinemas/{cinemaId}/fee-policy` · `updateFeePolicy` PUT `/admin/cinemas/{cinemaId}/fee-policy` · `listTaxPolicies` GET `/admin/tax-policies` · `createTaxPolicy` POST `/admin/tax-policies` · `simulatePricing` POST `/admin/pricing/simulate` |
-| Bookings | `getSeatMap` GET `/showtimes/{showtimeId}/seat-map` · `subscribeSeatEvents` GET `/showtimes/{showtimeId}/seat-events` · `holdSeats` POST `/bookings` · `getBooking` GET `/bookings/{bookingId}` · `changeTicketTypes` PUT `/bookings/{bookingId}/ticket-types` · `abandonBooking` DELETE `/bookings/{bookingId}` · `startCheckout` POST `/bookings/{bookingId}/checkout` · `cancelCheckout` POST `/bookings/{bookingId}/checkout/cancel` · `lookupBooking` POST `/bookings/lookup` · `requestCancellationLink` POST `/bookings/{bookingId}/cancellation-link` · `cancelBooking` POST `/bookings/{bookingId}/cancel` · `listMyBookings` GET `/me/bookings` · `adminListBookings` GET `/admin/bookings` · `adminGetBooking` GET `/admin/bookings/{bookingId}` · `adminGetSeatMap` GET `/admin/showtimes/{showtimeId}/seat-map` · `blockSeats` POST `/admin/showtimes/{showtimeId}/seat-blocks` · `releaseBlockedSeats` POST `/admin/showtimes/{showtimeId}/seat-blocks/release` · `checkInTicket` POST `/check-ins` · `checkInManually` POST `/check-ins/manual` · `listCheckInShowtimes` GET `/check-ins/showtimes` |
+| Bookings | `getSeatMap` GET `/showtimes/{showtimeId}/seat-map` · `holdSeats` POST `/bookings` · `getBooking` GET `/bookings/{bookingId}` · `changeTicketTypes` PUT `/bookings/{bookingId}/ticket-types` · `abandonBooking` DELETE `/bookings/{bookingId}` · `startCheckout` POST `/bookings/{bookingId}/checkout` · `cancelCheckout` POST `/bookings/{bookingId}/checkout/cancel` · `lookupBooking` POST `/bookings/lookup` · `requestCancellationLink` POST `/bookings/{bookingId}/cancellation-link` · `cancelBooking` POST `/bookings/{bookingId}/cancel` · `listMyBookings` GET `/me/bookings` · `adminListBookings` GET `/admin/bookings` · `adminGetBooking` GET `/admin/bookings/{bookingId}` · `adminGetSeatMap` GET `/admin/showtimes/{showtimeId}/seat-map` · `blockSeats` POST `/admin/showtimes/{showtimeId}/seat-blocks` · `releaseBlockedSeats` POST `/admin/showtimes/{showtimeId}/seat-blocks/release` · `checkInTicket` POST `/check-ins` · `checkInManually` POST `/check-ins/manual` · `listCheckInShowtimes` GET `/check-ins/showtimes` |
 | Payments | `receivePaymentWebhook` POST `/webhooks/payments/{provider}` · `adminListPayments` GET `/admin/payments` · `adminGetPayment` GET `/admin/payments/{paymentId}` · `syncPayment` POST `/admin/payments/{paymentId}/sync` · `listRefunds` GET `/admin/refunds` · `retryRefund` POST `/admin/refunds/{refundId}/retry` · `resolveRefund` POST `/admin/refunds/{refundId}/resolve` |
 | Users | `getMe` GET `/me` · `updateMe` PUT `/me` · `updateMyConsents` PUT `/me/consents` · `adminListUsers` GET `/admin/users` · `adminGetUser` GET `/admin/users/{userId}` · `replaceUserRoles` PUT `/admin/users/{userId}/roles` · `listAuditLog` GET `/admin/audit-log` |
 | Notifications y plataforma | `adminListNotifications` GET `/admin/notifications` · `retryNotification` POST `/admin/notifications/{notificationId}/retry` · `getPublicConfig` GET `/config/public` |
 
-Un test de contrato lee `/openapi/v1.json` y falla si falta alguno, sobra o cambia de ruta.
+Un test de contrato lee `/openapi/v1.json` y falla si falta alguno, sobra o cambia de ruta. **Los hubs no aparecen en OpenAPI**: su contrato es la tabla de §4.5.7, y sus tipos en TypeScript se escriben a mano.
 
 ### 4.13 Encaje con el frontend (05)
 
@@ -1430,7 +1505,7 @@ Un test de contrato lee `/openapi/v1.json` y falla si falta alguno, sobra o camb
 | G-02 Sustituir un bloqueo propio | **Aceptado.** Misma transacción; si falla, se conserva el anterior | §4.5.3, pasos 4–6 |
 | G-03 Check-in sin idempotencia | **Aceptado y reforzado.** La clave se guarda en la misma transacción que marca el boleto, no en la tabla genérica | §4.5.6 |
 | G-04 Geometría del mapa | **Aceptado.** Una sola respuesta con posiciones y estado | §4.5.5 |
-| G-05 SignalR o SSE | **SSE**, con consulta periódica como base | ADR-018, §4.5.7 |
+| G-05 SignalR o SSE | **SignalR**, con consulta periódica como base y un adaptador por backend detrás de `SeatMapChannel` | ADR-018, §4.5.7 |
 | G-06 Hora del servidor | **Aceptado.** `serverTimeUtc` en `Booking` | §4.5.5 |
 | G-07 CORS | **Aceptado.** Lista exacta de 05 | §3.2 |
 | G-08 `ETag` en el backoffice | **Aceptado.** `version` en el cuerpo e `If-Match` | §3.2 |
@@ -1445,7 +1520,7 @@ Un test de contrato lee `/openapi/v1.json` y falla si falta alguno, sobra o camb
 | 2 | `layoutVersionId` en el mapa | `layoutId` | Es el nombre en el resto del catálogo |
 | 3 | `status` del mapa público: `Available`, `Held`, `Sold`, `Blocked` (§3.1) | `Available`, `Taken` | Es la propia sugerencia de 05 §5.3 |
 | 4 | `409 Showtime.SalesClosed` al pedir el mapa | `200` con `salesStatus` | Un `GET` no debe fallar porque cerró la venta |
-| 5 | Latido SSE como comentario | Evento `ping` | Límite de la API de .NET; `EventSource` lo ignora. El código de 05 no cambia |
+| 5 | `createSseChannel` con `EventSource` | Adaptador de SignalR, con la misma interfaz `SeatMapChannel` | ADR-018. Las pantallas no cambian |
 | 6 | `customer.fullName` obligatorio | Opcional; se añade `marketingConsent?` | Q-19, RN-USR-009 |
 | 7 | — | `POST /bookings/{bookingId}/checkout/cancel` | Sin él, volver atrás desde la pasarela deja las butacas retenidas |
 | 8 | `422 Booking.Cancellation.TicketsUsed` | `409` | Choca con el estado actual (§3.2). El `code` no cambia |
@@ -1492,7 +1567,7 @@ sequenceDiagram
     R-->>B: Cotización + price_list_id
     Note over B: Una transacción: advisory lock,<br/>butacas Held, reserva Held (8 min)
     B-->>W: 201 Booking + bookingToken
-    B--)W: SSE seats-changed al resto
+    B--)W: SignalR SeatsChanged al resto del grupo
     C->>W: C5 es CHILD
     W->>B: PUT /bookings/{id}/ticket-types
     B->>R: QuoteAsync (misma tarifa)
@@ -1510,12 +1585,15 @@ sequenceDiagram
     G->>P: POST /webhooks/payments/{provider}
     P-->>G: 200 (guardado en la bandeja)
     G-->>W: Vuelve a la web
-    loop hasta Confirmed
+    W->>B: SignalR JoinBooking(id, token)
+    loop cada pocos segundos, hasta Confirmed
         W->>B: GET /bookings/{id}
     end
     P--)B: PaymentSucceededV1
     Note over B: Transacción: butacas Sold,<br/>boletos emitidos, Confirmed
     B--)N: BookingConfirmedV1
+    B--)W: SignalR BookingStatusChanged (Confirmed)
+    W->>B: GET /bookings/{id}
     B-->>W: Booking con código y QR de cada boleto
     N->>C: Correo con los QR
     Note over C,B: El día de la función
@@ -1523,7 +1601,7 @@ sequenceDiagram
     B-->>C: Valid
 ```
 
-La vuelta del navegador (paso anterior al bucle) **no confirma nada** (RN-PAY-005). Si el webhook tarda, el cliente ve "Estamos confirmando tu pago" y la web sigue preguntando.
+La vuelta del navegador (paso anterior al bucle) **no confirma nada** (RN-PAY-005). Si el webhook tarda, el cliente ve "Estamos confirmando tu pago" y la web sigue preguntando. El aviso de SignalR solo adelanta la respuesta; quien la garantiza es la consulta.
 
 ### 5.2 Qué pasa cuando algo falla
 
@@ -1546,6 +1624,7 @@ La vuelta del navegador (paso anterior al bucle) **no confirma nada** (RN-PAY-00
 | F-15 | Mismo QR en dos puertas | Solo un `UPDATE` afecta a una fila. El otro ve `AlreadyUsed` con hora y puerta | RN-TKT-003 |
 | F-16 | El reembolso falla 5 veces | `ManualReview`, bandeja de Finanzas y alerta | RN-PAY-015 |
 | F-17 | La puerta pierde la respuesta y reintenta | La misma `Idempotency-Key` repite el veredicto `Valid` | RN-TKT-003, 008 |
+| F-18 | Se cae un hub o se pierde un aviso | La web consulta cada 15 s, y al reconectar vuelve a unirse y recarga. Un salto de versión también recarga. La compra no se entera | RN-RES-028, ADR-018 |
 
 **Pago tardío y pago duplicado:**
 
@@ -1620,18 +1699,18 @@ sequenceDiagram
 - Empieza el **4 de enero de 2027**. No descuenta vacaciones ni festivos: cada semana sin trabajar desplaza todo una semana.
 - Tallas: **S** ≤ 4 h · **M** 5–12 h · **L** 13–24 h · **XL** 25–40 h (una XL se parte antes de empezarla).
 
-| Dedicación | Duración del MVP (backend) |
-|---|---|
-| 15 h/semana | ≈ 47 semanas |
-| **17,5 h/semana (plan)** | **40 semanas** |
-| 20 h/semana | ≈ 35 semanas |
-| Tiempo completo (≈ 32 h efectivas) | ≈ 22 semanas |
+| Dedicación | Hasta S14 | Con S15–S16 |
+|---|---|---|
+| 15 h/semana | ≈ 42 semanas | ≈ 47 semanas |
+| **17,5 h/semana (plan)** | **36 semanas** | **40 semanas** |
+| 20 h/semana | ≈ 32 semanas | ≈ 35 semanas |
+| Tiempo completo (≈ 32 h efectivas) | ≈ 20 semanas | ≈ 22 semanas |
 
 ### 6.2 Diagrama de Gantt
 
 ```mermaid
 gantt
-    title Backend .NET hasta el MVP (sprints de 2 semanas)
+    title Backend .NET (sprints de 2 semanas)
     dateFormat YYYY-MM-DD
     axisFormat %d %b
     section Sprint 0
@@ -1660,14 +1739,14 @@ gantt
     S13 Correo y check-in :crit, s13, 2027-08-16, 14d
     Entrar al cine :milestone, ms13, 2027-08-30, 0d
     S14 Cancelaciones :crit, s14, 2027-08-30, 14d
-    Operacion completa :milestone, ms14, 2027-09-13, 0d
-    section E Salida
-    S15 Pasarela real :crit, s15, 2027-09-13, 14d
-    S16 Endurecer y publicar :crit, s16, 2027-09-27, 14d
-    MVP en produccion :milestone, ms16, 2027-10-11, 0d
+    Final previsto :milestone, ms14, 2027-09-13, 0d
+    section E Opcional
+    S15 Pasarela de prueba :s15, 2027-09-13, 14d
+    S16 Demo publica :s16, 2027-09-27, 14d
+    Demo en internet :milestone, ms16, 2027-10-11, 0d
 ```
 
-En rojo, los sprints que contienen trabajo de la ruta crítica.
+En rojo, los sprints que contienen trabajo de la ruta crítica hasta S14.
 
 ### 6.3 Sprint a sprint
 
@@ -1685,16 +1764,16 @@ En rojo, los sprints que contienen trabajo de la ruta crítica.
 | **S6** | 10 may – 23 may | Precio calculado y explicado | PRC-03, PRC-04, PRC-05, PRC-06, OPS-01 | 35 | El simulador muestra cómo se llega a 58000 COP; el *staging* se actualiza solo | HU-14. 01 Anexo B reproducido. Un tarifario ambiguo no se publica |
 | **S7** | 24 may – 6 jun | **Hito: cartelera pública** | MOV-02, SHW-05, SHW-06, SHW-07, SHW-08 | 31 | Cartelera de un complejo y una fecha, con precio «desde», en *staging* | HU-01 y HU-02. No se publica sin precio ni layout. Los conflictos aparecen listados |
 | **S8** | 7 jun – 20 jun | Bloquear butacas sin doble venta | BKG-01, BKG-02, BKG-03 | 34 | Dos navegadores piden la misma butaca y solo uno la consigue | HU-04. 50 peticiones en paralelo → 1 éxito. Un hold vencido se recupera sin el barrido. Sustituir el propio no choca |
-| **S9** | 21 jun – 4 jul | Mapa y precio de la compra | SHW-09, BKG-04, BKG-05, BKG-06, BKG-08 | 33 | Elegir butacas, cambiar CHILD y ver el total | HU-03 y HU-05. **k6: `verify.sql` devuelve 0 filas** (criterio de salida de H4) |
-| **S10** | 5 jul – 18 jul | Llegar a pagar | USR-05, BKG-07, BKG-09, PAY-01, PAY-02 | 33 | Checkout que abre la página de pago simulada y permite volver atrás; el mapa se actualiza solo | RN-RES-006 probada en sus límites. La pasarela falsa pasa la suite de contrato. Sin SSE, el mapa sigue funcionando |
-| **S11** | 19 jul – 1 ago | **Hito: primera compra completa** | BKG-10, BKG-16, PAY-03, PAY-04 | 32 | Compra de principio a fin con pasarela simulada y QR en pantalla | HU-06 y HU-07 sin el correo. Aviso duplicado, desordenado y sin firma probados |
-| **S12** | 2 ago – 15 ago | Que el dinero siempre cuadre | BKG-11, BKG-12, BKG-18, PAY-05, PAY-06, OPS-02 | 35 | Botón «Pagar tarde»: con butacas libres confirma, sin ellas devuelve | F-11, F-12, F-13 y F-16 automatizados. Panel con holds, pagos y reembolsos |
+| **S9** | 21 jun – 4 jul | Mapa y precio de la compra | BKG-04, BKG-05, BKG-06, BKG-08, BKG-12 | 32 | Elegir butacas, cambiar CHILD y ver el total; el gerente bloquea una fila | HU-03, HU-05 y HU-15. **k6: `verify.sql` devuelve 0 filas** (criterio de salida de H4) |
+| **S10** | 5 jul – 18 jul | Llegar a pagar | USR-05, BKG-07, BKG-09, PAY-01, PAY-02 | 35 | Checkout que abre la página de pago simulada y permite volver atrás; dos navegadores ven ocuparse la misma butaca al instante | RN-RES-006 probada en sus límites. La pasarela falsa pasa la suite de contrato. Los tests de hubs de §4.5.8 pasan, y con el hub apagado la compra sigue funcionando |
+| **S11** | 19 jul – 1 ago | **Hito: primera compra completa** | BKG-10, BKG-16, BKG-19, PAY-03, PAY-04 | 35 | Compra de principio a fin con pasarela simulada; el QR aparece solo en pantalla | HU-06 y HU-07 sin el correo. Aviso duplicado, desordenado y sin firma probados |
+| **S12** | 2 ago – 15 ago | Que el dinero siempre cuadre | BKG-11, BKG-18, BKG-20, PAY-05, PAY-06, OPS-02 | 35 | Botón «Pagar tarde»: con butacas libres confirma, sin ellas devuelve. La ocupación del complejo sube en directo | F-11, F-12, F-13 y F-16 automatizados. Panel con holds, pagos y reembolsos |
 | **S13** | 16 ago – 29 ago | **Hito: entrar al cine** | BKG-13, BKG-17, NOT-01, NOT-02 | 34 | El correo llega con su QR; el segundo escaneo dice «ya utilizado» | HU-07 y HU-08. Dos lectores a la vez → uno entra. Repetir un escaneo por fallo de red sigue siendo válido. Con el SMTP caído, la venta sigue |
-| **S14** | 30 ago – 12 sep | **Hito: operación completa** | MOV-03, BKG-14, BKG-15, NOT-03 | 32 | El gerente cancela una función con 60 reservas y todas acaban devueltas | HU-09 y HU-13. Matar el proceso a mitad y reanudar no duplica ni olvida ninguna |
-| **S15** | 13 sep – 26 sep | Dinero de verdad (en pruebas) | PAY-08, NOT-04, OPS-03, OPS-04 | 30 | Compra y reembolso en el *sandbox* del proveedor | La suite de contrato pasa contra el *sandbox*. Los límites de peticiones responden `429` |
-| **S16** | 27 sep – 10 oct | **Hito: MVP en producción** | PAY-07, OPS-05, OPS-06, OPS-07, OPS-08 | 29 | Versión 1.0 desplegada | Checklist de §10 completa. Restauración de la copia probada y cronometrada |
+| **S14** | 30 ago – 12 sep | **Hito: operación completa. Final previsto** | MOV-03, BKG-14, BKG-15, NOT-03 | 32 | El gerente cancela una función con 60 reservas y todas acaban devueltas | HU-09 y HU-13. Matar el proceso a mitad y reanudar no duplica ni olvida ninguna |
+| **S15** *(opcional)* | 13 sep – 26 sep | Pasarela en modo de prueba | SHW-09, PAY-08, NOT-04, OPS-03, OPS-04 | 35 | Compra y reembolso con tarjetas de prueba del proveedor | La suite de contrato pasa contra el proveedor. Los límites de peticiones responden `429` |
+| **S16** *(opcional)* | 27 sep – 10 oct | **Hito: demo pública** | PAY-07, OPS-05, OPS-06, OPS-07, OPS-08 | 29 | Versión 1.0 en internet, con datos de ejemplo | Checklist de §10 completa, salvo lo de 💰 si no se cobra dinero real. Restauración de la copia probada y cronometrada |
 
-**Dentro de cada sprint:** una historia = una rama = un PR pequeño. Si el jueves de la segunda semana algo no está, se mueve; no se alarga el sprint. El último día: demo grabada de 3 minutos, notas de lo aprendido y siguiente sprint. Las demos sirven además de portafolio.
+**Dentro de cada sprint:** una historia = una rama = un PR pequeño. Si el jueves de la segunda semana algo no está, se mueve; no se alarga el sprint. El último día: demo grabada de 3 minutos, notas de lo aprendido y siguiente sprint. Las demos **son** el portafolio: guárdalas todas y enlázalas en el README.
 
 ### 6.4 Ruta crítica y dependencias
 
@@ -1702,16 +1781,19 @@ En rojo, los sprints que contienen trabajo de la ruta crítica.
 flowchart LR
     S0[Sprint 0<br/>base estable] --> E11[Outbox] --> CIN[Complejos<br/>y layouts] --> SHW[Funciones] --> PUB[Publicar]
     PRC[Pricing] --> PUB --> SNAP[Instantáneas] --> HOLD[Hold] --> COT[Cotización] --> CHK[Checkout] --> CONF[Confirmación]
-    PAY[Pasarela falsa<br/>y webhooks] --> CONF --> CAN[Cancelación<br/>por el cine] --> REAL[Pasarela real] --> REL[Salida]
-    CONF --> QR[QR y check-in] --> REL
+    PAY[Pasarela falsa<br/>y webhooks] --> CONF --> CAN[Cancelación<br/>por el cine] --> FIN[Final previsto<br/>S14]
+    CONF --> QR[QR y check-in] --> FIN
+    HOLD --> MAP[Mapa en vivo<br/>SignalR] --> LIVE[Hubs del comprador<br/>y del backoffice] --> FIN
+    CONF --> LIVE
+    FIN -.->|opcional| REAL[Pasarela de prueba] -.-> REL[Demo pública]
     CONF --> NOT[Correo] --> CAN
     REF[Reembolsos] --> CAN
 ```
 
-- **La cadena de dependencias más larga suma 318 h**, la mitad del total. Con una segunda persona el plazo podría acercarse a la mitad, pero no bajar de ahí.
-- **Se pueden adelantar o mover sin retrasar nada:** Pricing (S5–S6) respecto a los borradores de función, el mapa en vivo, la auditoría, el despliegue a *staging* y las métricas.
+- **La cadena de dependencias más larga hasta S14 suma 297 h**, la mitad del total. Con una segunda persona el plazo podría acercarse a la mitad, pero no bajar de ahí.
+- **Se pueden adelantar o mover sin retrasar nada:** Pricing (S5–S6) respecto a los borradores de función, los hubs de SignalR, la auditoría, el despliegue a *staging* y las métricas.
 - **No se puede adelantar:** la confirmación (S11) necesita a la vez el hold, la cotización y los webhooks.
-- **Dependencias externas:** país, moneda e impuestos (Q-01, Q-02) antes de S5; textos legales y política de reembolso (Q-05) antes de S10; proveedor de pago (Q-03) elegido y **alta de comercio solicitada hacia S10**, porque la revisión del proveedor puede tardar semanas.
+- **Dependencias externas:** país, moneda e impuestos (Q-01, Q-02) antes de S5; textos legales y política de reembolso (Q-05) antes de S10, aunque sean de ejemplo. El proveedor de pago (Q-03) solo hace falta para S15. El **alta como comercio** solo es necesaria para cobrar dinero real, y su revisión puede tardar semanas.
 
 ### 6.5 Correspondencia con los hitos de 02 §11.1
 
@@ -1721,20 +1803,23 @@ flowchart LR
 | H1 Catálogo y backoffice | S1–S3 | El catálogo público sale en S5 |
 | H2 Programación | S4, S5 y S7 | Partido en dos: la publicación espera a Pricing |
 | H3 Tarifas | S5–S6 | Pasa **antes** de publicar (D-04) |
-| H4 Inventario y bloqueo | S8–S9 | El mapa en vivo (SSE) pasa a S10, como *Should* |
+| H4 Inventario y bloqueo | S8–S9 | El mapa en vivo (SignalR) pasa a S10, y los otros dos hubs a S11 y S12 |
 | H5 Pago | S10–S12 | — |
 | H6 Boleto y puerta | S11 y S13 | El QR sale con la confirmación |
-| H7 Cancelación y pasarela real | S14–S16 | — |
+| H7 Cancelación y pasarela real | S14, y S15–S16 si se quiere | La pasarela pasa a ser opcional y en modo de prueba |
 
 ### 6.6 Si hay que recortar
 
 Quita en este orden, sin tocar nunca lo que protege el dinero o las butacas:
 
-1. Lo que no es *Must*: mapa en vivo (5 h), editar funciones publicadas (5 h), bloquear butacas (4 h), pantallas de Finanzas (4 h) y reenvío de correos (3 h). Son 21 h.
-2. Cancelación por el cliente (8 h): `CustomerCancellationEnabled=false` y decirlo antes de pagar. Comprueba primero que la ley de consumo del país lo permite.
-3. **Si el objetivo es aprender y enseñar el proyecto, y no vender entradas reales, S14 ya es un final válido.** Conserva la pasarela falsa o usa el modo de prueba de un proveedor, y ahorras S15 y parte de S16.
+1. **S15 y S16 enteros (64 h).** Ya están fuera del final previsto: la pasarela falsa enseña el mismo diseño y más casos raros que una de verdad.
+2. Lo que no es *Must* antes de S14: el hub de backoffice (4 h) y el bloqueo de butacas por el gerente (4 h).
+3. El hub del comprador (3 h): la página de resultado funciona igual, consultando. El del mapa se queda, porque es lo más vistoso de la demo.
+4. Cancelación por el cliente (8 h): `CustomerCancellationEnabled=false`, y decirlo antes de pagar.
 
-No se recorta: reembolsos automáticos, idempotencia, consulta de estado a la pasarela, prueba de carga ni copias de seguridad.
+No se recorta: reembolsos automáticos, idempotencia, consulta de estado a la pasarela ni prueba de carga.
+
+**Si publicas la demo en internet**, estas historias dejan de ser opcionales: límites de peticiones (OPS-03), copias de seguridad (OPS-05) y revisión de seguridad (OPS-07).
 
 ---
 
@@ -1749,13 +1834,13 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 
 **Orden recomendado para F2:** (1) reportes de taquilla, que son lo que el cine necesita a diario; (2) reprogramación; (3) taquilla; (4) conciliación. La facturación electrónica se adelanta al MVP si el país la exige (Q-04).
 
-**Cambios técnicos previstos:** módulo `Reporting` con tablas propias alimentadas por eventos; Quartz para tareas con calendario; con más de una réplica de la API, `LISTEN/NOTIFY` para el mapa en vivo y Redis solo si la caché compartida lo justifica.
+**Cambios técnicos previstos:** módulo `Reporting` con tablas propias alimentadas por eventos; Quartz para tareas con calendario; con más de una réplica de la API, el *backplane* de Redis para SignalR (§4.5.7), que puede servir también de caché compartida.
 
 ---
 
 ## 8. Backlog priorizado
 
-78 historias del MVP: **Must** 616 h, **Should** 18 h y **Could** 3 h. Total: **637 h**. Las horas son la estimación central; la talla da el margen. «Depende de» solo lista las dependencias directas.
+80 historias: **646 h**. Hasta S14, el final previsto, son 70 historias y **582 h** (*Must* 574, *Should* 8). La fase opcional S15–S16 suma 10 historias y **64 h** (*Must* 52, *Should* 9, *Could* 3); ahí la prioridad indica qué es imprescindible **si decides hacerla**. Las horas son la estimación central; la talla da el margen. «Depende de» solo lista las dependencias directas.
 
 ### EP-00 Estabilización — 142 h
 
@@ -1769,7 +1854,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | STB-04 | Persistencia que guarda de verdad + proyecto de tests de integración con la primera regresión | Must | L | 16 | S0.2 | STB-03 | E4 · BUG-002, 006, 011, SEC-005 |
 | STB-09 | `compose.yaml` con PostgreSQL 18, Keycloak y Mailpit; Dockerfile y README | Must | M | 12 | S0.2 | STB-01 | E9 · BUG-013, CFG-001…003, SEC-003 |
 | STB-05 | Reescribir las consultas Dapper para PostgreSQL | Must | L | 14 | S0.3 | STB-04 | E5 · BUG-003, 007, 010, PERF-003…005 |
-| STB-07 | Endpoints de Movies y Genres con JWT, OpenAPI, CORS y *health checks* | Must | L | 18 | S0.3 | STB-05, STB-06, STB-09 | E7 · BUG-009, SEC-001, ARQ-010 |
+| STB-07 | Endpoints de Movies y Genres con JWT, OpenAPI, CORS y *health checks* | Must | L | 18 | S0.3 | STB-05, STB-06, STB-09 | E7 · BUG-009, SEC-001, ARQ-010. `JwtBearer` 10.0.16 arrastra `Microsoft.Bcl.Cryptography` 10.0.2, con aviso de seguridad (NU1903): fijar la 10.0.16 |
 | STB-08 | Tests unitarios, de regresión y de arquitectura; CI completa y rama protegida | Must | L | 16 | S0.4 | STB-07 | E8 · DX-001, DX-004 |
 | STB-10 | Movies v2: ciclo editorial, estreno, clasificación por país | Must | L | 15 | S0.4 | STB-08 | E10 · DDD-001…009, BUG-016, RN-MOV-001…013 |
 | STB-11 | Outbox/inbox, `IdempotencyFilter`, transacciones y plantilla de módulo | Must | L | 20 | S1 | STB-10 | E11 · BUG-017, ARQ-012 |
@@ -1814,7 +1899,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | SHW-06 | Cartelera pública por complejo y fecha, con precio «desde» | Must | M | 8 | S7 | SHW-05 | RN-SHW-026, RN-PRC-017, HU-01 |
 | SHW-07 | Cancelar una función sin ventas | Must | M | 5 | S7 | SHW-05 | RN-SHW-019, 021 |
 | SHW-08 | Conflictos por duración o mantenimiento | Must | M | 7 | S7 | MOV-02, CIN-02 | RN-MOV-015, RN-VEN-013 |
-| SHW-09 | Editar una función publicada sin ventas (`TryFreeze`) | Should | M | 5 | S9 | BKG-03, SHW-05 | RN-SHW-017 |
+| SHW-09 | Editar una función publicada sin ventas (`TryFreeze`) | Should | M | 5 | S15 | BKG-03, SHW-05 | RN-SHW-017 |
 
 ### EP-05 Pricing — 43 h
 
@@ -1827,7 +1912,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | PRC-05 | Editar, copiar y publicar tarifarios | Must | M | 8 | S6 | PRC-03 | HU-14 |
 | PRC-06 | `IPricingApi` y simulador | Must | M | 5 | S6 | PRC-04 | 01 Anexo B |
 
-### EP-06 Bookings — 146 h
+### EP-06 Bookings — 155 h
 
 | ID | Historia | MoSCoW | Talla | h | Sprint | Depende de | Referencias |
 |---|---|---|---|---|---|---|---|
@@ -1838,13 +1923,15 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | BKG-05 | Barrido de vencidas y abandono | Must | M | 5 | S9 | BKG-03 | RN-RES-005 |
 | BKG-06 | Tipos de boleto, elegibilidad y cotización congelada | Must | M | 12 | S9 | BKG-03 | RN-PRC-006, 009, 018, RN-RES-015, 017, HU-05 |
 | BKG-08 | Prueba de carga k6 de 06 §7.4 con 0 incoherencias | Must | M | 5 | S9 | BKG-05 | RN-RES-002 |
-| BKG-07 | Mapa en vivo con SSE | Should | M | 5 | S10 | BKG-04 | RN-RES-028, ADR-018 |
+| BKG-07 | Mapa en vivo con SignalR: hub público tipado, puerto `ISeatMapNotifier`, límites de conexión y tests con tres clientes | Must | M | 7 | S10 | BKG-04, BKG-05 | RN-RES-028, ADR-018, §4.5.7 |
 | BKG-09 | Checkout: contacto, avisos, extensión única del hold y volver atrás | Must | M | 8 | S10 | BKG-06, PAY-02 | RN-RES-006, 016, 022, RN-PAY-001 |
 | BKG-10 | Confirmación en una transacción y emisión de boletos | Must | M | 10 | S11 | BKG-09, PAY-03 | RN-RES-018, 020, 021, RN-TKT-001, HU-07 |
 | BKG-16 | Token del QR y boletos dentro de `Booking` | Must | M | 6 | S11 | BKG-10 | RN-TKT-002 |
+| BKG-19 | Hub del comprador: el resultado del pago llega sin esperar a la siguiente consulta | Must | S | 3 | S11 | BKG-07, BKG-10 | ADR-018, RN-PAY-005 |
 | BKG-11 | Pago tardío: recuperar butacas o devolver | Must | M | 8 | S12 | BKG-10, PAY-05 | RN-RES-019, RN-PAY-012 |
-| BKG-12 | El gerente bloquea butacas de una función, con su mapa de gestión (`adminGetSeatMap`) | Should | S | 4 | S12 | BKG-04 | RN-RES-027, RN-VEN-015, HU-15 |
+| BKG-12 | El gerente bloquea butacas de una función, con su mapa de gestión (`adminGetSeatMap`) | Should | S | 4 | S9 | BKG-04 | RN-RES-027, RN-VEN-015, HU-15 |
 | BKG-18 | Buscar reservas y ver su detalle en el backoffice (`adminListBookings`, `adminGetBooking`), con el correo enmascarado según el rol | Must | S | 3 | S12 | BKG-10, USR-03 | §4.5, 05 §5.6 |
+| BKG-20 | Hub de backoffice: ocupación y entradas en vivo por complejo, con JWT y alcance. BKG-17 solo añade el aviso de cada entrada | Should | S | 4 | S12 | BKG-07, BKG-10, USR-03 | ADR-018, RN-USR-006 |
 | BKG-13 | Mis reservas y consulta de invitado | Must | M | 8 | S13 | BKG-16 | RN-USR-001, 003, RN-RES-022 |
 | BKG-17 | Check-in con QR y manual, idempotente, con registro de intentos | Must | M | 12 | S13 | BKG-16, USR-03 | RN-TKT-003…008, HU-08 |
 | BKG-14 | Cancelación por el cliente | Must | M | 8 | S14 | PAY-05, BKG-13 | RN-RES-023, 024, RN-PAY-016, 017, HU-09 |
@@ -1861,7 +1948,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | PAY-05 | Reembolsos con reintentos y `ManualReview` | Must | M | 10 | S12 | PAY-03 | RN-PAY-011…015 |
 | PAY-06 | Pago duplicado o de importe distinto: devolver | Must | S | 4 | S12 | PAY-05, BKG-10 | RN-PAY-004, RN-RES-018 |
 | PAY-07 | Consulta de pagos y bandeja de Finanzas | Should | S | 4 | S16 | PAY-05 | RN-PAY-015 |
-| PAY-08 | Pasarela real: adaptador, firma y *sandbox* | Must | L | 20 | S15 | PAY-05, BKG-15 | Q-03, RN-PAY-020 |
+| PAY-08 | Pasarela en modo de prueba: adaptador, firma y contrato | Must | L | 20 | S15 | PAY-05, BKG-15 | Q-03, RN-PAY-020 |
 
 ### EP-08 Notifications — 22 h
 
@@ -1883,7 +1970,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | OPS-05 | Copias de seguridad con **restauración probada** | Must | M | 6 | S16 | OPS-01 | 06 |
 | OPS-06 | Recorrido completo automatizado y prueba de carga final | Must | M | 8 | S16 | PAY-08 | 01 §10 |
 | OPS-07 | Revisión de seguridad | Must | M | 5 | S16 | OPS-03 | OWASP ASVS, SEC-001…006 |
-| OPS-08 | Producción, alertas y guías de incidencias | Must | M | 6 | S16 | OPS-05, OPS-07 | §10 |
+| OPS-08 | Demo pública, alertas y guías de incidencias | Must | M | 6 | S16 | OPS-05, OPS-07 | §10 |
 
 ### Después del MVP
 
@@ -1951,11 +2038,11 @@ Probabilidad e impacto: **A** alto, **M** medio, **B** bajo.
 
 | # | Riesgo | P | I | Mitigación | Señal de alarma |
 |---|---|---|---|---|---|
-| R-01 | Abandono: 40 semanas en solitario son muchas | A | A | Un resultado visible cada dos semanas, *staging* desde S6 y S14 como final digno (§6.6) | Dos sprints seguidos sin demo |
+| R-01 | Abandono: 36 semanas en solitario son muchas | A | A | Un resultado visible cada dos semanas, *staging* desde S6 y S14 como final previsto, sin depender de terceros (§6.6) | Dos sprints seguidos sin demo |
 | R-02 | Volver a construir por capas sin ejecutar nada (DX-004: así se llegó a 21 PR sin un caso de uso que funcione) | M | A | Nada se fusiona sin un test que pase por HTTP y BD | Un PR que solo añade entidades |
 | R-03 | Empezar en paralelo .NET, Java y React | A | A | Un solo backend en producción. Java replica hitos **ya terminados** (04) | Tres ramas abiertas en tres lenguajes |
 | R-04 | Estimaciones equivocadas | A | M | Apuntar horas reales y recalcular en S0.4, S7 y S11 | Desvío de más del 30 % en dos sprints |
-| R-05 | Las preguntas abiertas de 01 §15 se responden tarde | M | M | Valores configurables por defecto. Fechas límite en §6.4 | Llegar a S9 sin Q-03 |
+| R-05 | Las preguntas abiertas de 01 §15 se responden tarde | M | M | Valores configurables por defecto. Fechas límite en §6.4 | Llegar a S5 sin país ni moneda (Q-01, Q-02) |
 | R-06 | Sobreingeniería: Redis, broker, microservicios | M | M | Los umbrales de 06 deciden cuándo entra cada herramienta | Una herramienta añadida «por si acaso» |
 
 ### 9.2 Técnicos
@@ -1967,22 +2054,23 @@ Probabilidad e impacto: **A** alto, **M** medio, **B** bajo.
 | R-09 | Interbloqueos entre hold, barrido y confirmación | M | M | Un único orden de bloqueo y tests repetidos 20 veces | §4.5.3 |
 | R-10 | Horas mal calculadas por zona, trasnoche o cambio de horario | M | A | VO `ShowtimeTimes`, tabla de casos y zona del complejo en todas partes | §4.3 |
 | R-11 | Un usuario actúa sobre un complejo ajeno | M | A | Guardia de alcance y test de «complejo ajeno» por endpoint | §4.7 |
-| R-12 | La pasarela real no se comporta como la falsa | M | A | Suite de contrato común, *sandbox* pronto y alta solicitada hacia S10 | PAY-08 |
+| R-12 | La pasarela del proveedor no se comporta como la falsa (solo si se hace S15) | M | M | Suite de contrato común, ejecutada contra su modo de prueba | PAY-08 |
 | R-13 | Eventos perdidos, duplicados o desordenados | M | A | Outbox, inbox, `source_version` y tests de entrega duplicada | §4.11 |
 | R-14 | Consultas Dapper que fallan solo en ejecución (ya pasó: BUG-003) | M | M | Un test de integración por consulta | ADR-010 |
 | R-15 | Se filtra la clave que firma QR y tokens | B | A | Secreto fuera del repo, claves separadas, `key id` y rotación ensayada | §4.5.7 |
 | R-16 | Keycloak: una pieza más que operar y actualizar | M | M | *Realm* versionado, copia de su BD y uso solo para autenticar, para poder cambiarlo | ADR-005 |
 | R-17 | Un invitado acapara butacas abriendo sesiones de incógnito | M | M | Máximo de boletos y límites por IP en el MVP; RN-RES-009 y el resto de la escalera de 06 §6.5 si los datos lo piden | §4.5.4 |
+| R-18 | La compra acaba dependiendo de los avisos en vivo, o SignalR y STOMP obligan a mantener dos webs | M | M | Órdenes solo por HTTP (AT-10), consulta periódica como base y un único punto de cambio, `SeatMapChannel`. Un test completa la compra con los hubs apagados | §4.5.7, 05 §3.6 |
 
 ---
 
 ## 10. Checklist "backend listo para producción"
 
-Se completa en S16. Lo marcado con 💰 es imprescindible antes de cobrar dinero real.
+Solo hace falta entera si se publica (S16, opcional). Lo marcado con 💰 es imprescindible **antes de cobrar dinero real**; en una demo con pagos de prueba no se aplica lo que habla de dinero, pero sí la seguridad y las copias.
 
 **Funcional**
 - [ ] 💰 Las historias HU-01 a HU-15 pasan de punta a punta en *staging*
-- [ ] 💰 Los 17 fallos de §5.2 tienen un test automatizado
+- [ ] 💰 Los 18 fallos de §5.2 tienen un test automatizado
 - [ ] Todas las RN marcadas MVP tienen un test que las nombra
 - [ ] Datos reales cargados: complejos, layouts comprobados contra la sala física, tarifas e impuestos validados por contabilidad (Q-02)
 
@@ -2007,14 +2095,15 @@ Se completa en S16. Lo marcado con 💰 es imprescindible antes de cobrar dinero
 - [ ] HTTPS obligatorio, HSTS, cabeceras de seguridad y, si hay otro origen, CORS con orígenes concretos
 - [ ] Límites de peticiones activos, con la IP real detrás del proxy
 - [ ] OpenAPI, Scalar y la pasarela falsa cerrados en producción
-- [ ] Los logs no contienen correos, tokens ni cuerpos de pago (revisado a mano sobre una muestra)
+- [ ] Los logs no contienen correos, tokens (tampoco el `access_token` de `/hubs/*`, ni en el proxy) ni cuerpos de pago (revisado a mano sobre una muestra)
 - [ ] 2FA en las cuentas de administración del alojamiento, GitHub, la pasarela y Keycloak
 - [ ] Dependencias sin vulnerabilidades altas conocidas
 - [ ] Keycloak con contraseñas de administración propias, *realm* sin usuarios de prueba y bloqueo por intentos
 
 **Operación**
 - [ ] `/health/live` y `/health/ready` conectados a quien reinicia los contenedores
-- [ ] Parada ordenada: termina lo que está en curso y cierra las conexiones SSE
+- [ ] Parada ordenada: termina lo que está en curso, cierra las conexiones de SignalR y los clientes vuelven a conectarse solos tras el despliegue
+- [ ] La compra completa funciona con `/hubs/*` bloqueado en el proxy
 - [ ] Trazas de extremo a extremo, incluido el salto por el outbox (`traceParent`)
 - [ ] Panel con: holds por minuto, `409` de butacas, confirmaciones, pagos fallidos, reembolsos pendientes, correos sin enviar y antigüedad del outbox
 - [ ] Alertas que llegan al móvil, probadas provocando una
@@ -2047,7 +2136,7 @@ docker compose version
 gh auth status
 ```
 
-**3. Responde lo que puedas de 01 §15**, sobre todo país y moneda (Q-01, Q-02) y si el objetivo es portafolio o un cine real (§6.6). Si no lo sabes, deja el valor por defecto y sigue.
+**3. Responde lo que puedas de 01 §15**, sobre todo país y moneda (Q-01, Q-02). Si no lo sabes, deja el valor por defecto y sigue. El objetivo ya está decidido: portafolio, con final en S14 (§6.6).
 
 **4. ADR e *issues*** (STB-00, 3 h):
 
@@ -2116,4 +2205,4 @@ El siguiente test es el de BUG-002: desactivar un género, **volver a leerlo de 
 
 ---
 
-*Fin del documento. Qué se ejecutó de verdad: el hold y la restricción de solapes (PostgreSQL 16.15, de forma secuencial), la creación de todo el DDL de las secciones 3 y 4 sobre una base vacía, `Money`, el token del QR, el endpoint SSE con un suscriptor, los comandos del paso 5 y el script de issues en simulación. El resto es diseño y se comprueba al implementarlo.*
+*Fin del documento. Qué se ejecutó de verdad: el hold y la restricción de solapes (PostgreSQL 16.15, de forma secuencial), la creación de todo el DDL de las secciones 3 y 4 sobre una base vacía, `Money`, el token del QR, los hubs de SignalR con clientes de verdad y datos en memoria (detalle en §4.5.7), los comandos del paso 5 y el script de issues en simulación. El resto es diseño y se comprueba al implementarlo.*

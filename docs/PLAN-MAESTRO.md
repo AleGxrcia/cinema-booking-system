@@ -65,7 +65,7 @@ Son errores concretos y localizados. **No hace falta reescribir el proyecto.**
 | **¿MediatR?** | Se quita. Un *dispatcher* propio de unas 100 líneas | Desde la versión 13 exige licencia comercial o RPL |
 | **¿Usuarios y contraseñas?** | **Keycloak** autentica. Los roles y permisos viven en tu base de datos | No guardas contraseñas, y los permisos por complejo se pueden auditar y probar |
 | **¿Cómo se evita la doble venta?** | Con la clave primaria `(showtime_id, seat_id)` de PostgreSQL | La base de datos lo impide aunque el código falle |
-| **¿Mapa de butacas en vivo?** | SSE (el servidor avisa al navegador) | Viene de serie en .NET 10 y funciona igual en Java |
+| **¿Avisos en vivo?** | **SignalR** en .NET: mapa de butacas, resultado del pago y ocupación del cine. En la versión Java, **WebSocket con STOMP** | Es la herramienta propia de .NET para esto y tiene tres usos reales. En Java no existe, y aprender la suya también suma. Si falla, la web sigue consultando cada 15 segundos |
 | **¿Pago?** | En la página de la pasarela. Primero una pasarela simulada; la real, al final | Nunca pasan datos de tarjeta por tu servidor, y no dependes de un tercero para avanzar |
 
 Las 22 decisiones técnicas, con sus alternativas, están en [03 §1.2](analisis/03-plan-implementacion-dotnet.md#12-decisiones). La comparación puntuada de .NET, Spring Boot, Quarkus y NestJS está en [04 §1.3](analisis/04-migracion-java-y-comparativa-stacks.md#13-matriz-de-decisión-ponderada).
@@ -115,10 +115,11 @@ Tu división original tenía cinco módulos. Un cine necesita ocho:
 | **Sprint 0** | Lo que ya tienes: guarda, consulta, valida, con pruebas y CI | 122 h | — | 122 h | fin de febrero de 2027 |
 | **A · Cimientos** | Usuarios con roles, complejos, salas y editor de butacas | 98 h | 120 h | 218 h | inicios de junio de 2027 |
 | **B · Oferta** | Tarifas, programación y cartelera pública | 125 h | 95 h | 220 h | inicios de septiembre de 2027 |
-| **C · Venta** | Elegir butacas, pagar (simulado) y recibir el QR | 132 h | 110 h | 242 h | fin de diciembre de 2027 |
-| **D · Operación** | Reembolsos, correos, entrada con QR y cancelaciones | 101 h | 80 h | 181 h | mediados de marzo de 2028 |
-| **E · Salida** | Pasarela real y producción | 59 h | 40 h | 99 h | fin de abril de 2028 |
-| **MVP** | | **637 h** | **445 h** | **1.082 h** | **unas 68 semanas** |
+| **C · Venta** | Elegir butacas en un mapa en vivo, pagar (simulado) y recibir el QR | 136 h | 112 h | 248 h | fin de diciembre de 2027 |
+| **D · Operación** | Reembolsos, correos, entrada con QR y cancelaciones | 101 h | 86 h | 187 h | mediados de marzo de 2028 |
+| **E · Salida** (opcional) | Pasarela en modo de prueba, endurecimiento y demo pública 1.0 | 64 h | 40 h | 104 h | fin de abril de 2028 |
+| **Hasta D, el final previsto** | | **582 h** | **413 h** | **995 h** | **unas 62 semanas** |
+| **Con la fase E** | | **646 h** | **453 h** | **1.099 h** | **unas 68 semanas** |
 
 - Las fechas incluyen un 9 % de margen. No descuentan vacaciones ni las horas de Java.
 - **Son estimaciones sin datos de tu ritmo real.** Apunta tus horas en el Sprint 0 y recalcula al cerrarlo.
@@ -128,17 +129,17 @@ Tu división original tenía cinco módulos. Un cine necesita ocho:
 
 | Final | Qué enseñas | Horas | A 17,5 h/semana |
 |---|---|---:|---|
-| **Demo** | Compra completa con pago simulado. Complejos, salas y tarifas se cargan con datos de ejemplo, sin panel de administración | ≈ 650 h | ≈ 41 semanas |
-| **Portafolio** ⭐ | Todo menos cobrar de verdad: fases 0 a D | ≈ 980 h | ≈ 62 semanas |
-| **Producto real** | El MVP completo | ≈ 1.080 h | ≈ 68 semanas |
+| **Demo** | Compra completa con pago simulado. Complejos, salas y tarifas se cargan con datos de ejemplo, sin panel de administración | ≈ 660 h | ≈ 41 semanas |
+| **Portafolio** ⭐ | Todo menos cobrar de verdad: fases 0 a D | ≈ 995 h | ≈ 62 semanas |
+| **Con la fase E** | Además, pasarela en modo de prueba y versión 1.0 publicada | ≈ 1.100 h | ≈ 68 semanas |
 
-**Mi recomendación:** apunta al final **Portafolio**, pasando por la **Demo**. Haz primero las pantallas de cartelera, butacas y compra, y deja el panel de administración para después. Así tienes algo que enseñar meses antes, y nada de lo que hagas se tira. Con ese orden cambian las fechas de las fases A, B y C de la tabla anterior, pero no el total de horas.
+**El objetivo es portafolio, así que el final previsto es la fase D**, pasando antes por la **Demo**. Haz primero las pantallas de cartelera, butacas y compra, y deja el panel de administración para después. Así tienes algo que enseñar meses antes, y nada de lo que hagas se tira. Con ese orden cambian las fechas de las fases A, B y C de la tabla anterior, pero no el total de horas.
 
 ### La regla que evita repetir la historia
 
 Se fusionaron 21 PR sin que ningún caso de uso funcionara. A partir de ahora: **si no se puede enseñar funcionando, no está hecho.** Cada sprint de dos semanas termina en una demo de tres minutos.
 
-El detalle está en [03 §6.3](analisis/03-plan-implementacion-dotnet.md#63-sprint-a-sprint) (sprints), [03 §8](analisis/03-plan-implementacion-dotnet.md#8-backlog-priorizado) (78 tareas, con un script para crearlas en GitHub) y [05 §8.2](analisis/05-frontend-react.md#82-sprints) (frontend).
+El detalle está en [03 §6.3](analisis/03-plan-implementacion-dotnet.md#63-sprint-a-sprint) (sprints), [03 §8](analisis/03-plan-implementacion-dotnet.md#8-backlog-priorizado) (80 tareas, con un script para crearlas en GitHub) y [05 §8.2](analisis/05-frontend-react.md#82-sprints) (frontend).
 
 ## 6. Java: cuándo y cuánto
 
@@ -154,7 +155,7 @@ Java hace **la misma API, con las mismas reglas y el mismo frontend**, pero con 
 - **Esas horas no están en la tabla de la sección 5.** Si salen del mismo tiempo, retrasan el producto.
 - **Regla de oro:** no se abre un PR de Java si la fase equivalente de .NET no está cerrada. Dos proyectos al 40 % valen menos que uno terminado.
 
-La viabilidad está probada con un prototipo: Movies y el bloqueo de butacas en Spring Boot, con 27 pruebas en verde contra PostgreSQL. Una pone a 50 clientes a competir por las mismas butacas, y solo uno las consigue.
+La viabilidad está probada con un prototipo: Movies y el bloqueo de butacas en Spring Boot, con 32 pruebas en verde contra PostgreSQL. Una pone a 50 clientes a competir por las mismas butacas, y solo uno las consigue. El mapa en vivo también funciona: la misma pantalla de React habla con .NET o con Java cambiando un solo archivo.
 
 ## 7. Herramientas
 
@@ -163,7 +164,7 @@ La viabilidad está probada con un prototipo: Movies y el bloqueo de butacas en 
 | Momento | Herramientas |
 |---|---|
 | **Ya (Sprint 0)** | GitHub Actions · Testcontainers y xUnit · un `compose.yaml` con PostgreSQL 18, Keycloak y Mailpit · Dependabot y gitleaks · `CLAUDE.md` para trabajar con Claude Code |
-| **Con el MVP** | k6 (prueba de doble venta) · Playwright (recorridos completos) · QRCoder · Stripe en modo de prueba · Grafana Cloud |
+| **Con el MVP** | **SignalR** (y STOMP en Java) · k6 (prueba de doble venta) · Playwright (recorridos completos) · QRCoder · Stripe en modo de prueba · Grafana Cloud |
 | **Más adelante** | Redis, RabbitMQ, Quartz: solo si aparece la señal descrita en [06 §2.3](analisis/06-herramientas-devops-calidad-seguridad.md#23-caché-bloqueos-mensajería-y-tareas) |
 | **Cambiar** | .NET 8 → 10 · PostgreSQL 15.6 → 18 · Seq pasa a ser opcional |
 | **Quitar** | MediatR · `FluentValidation.AspNetCore` · registros en archivo |
@@ -177,7 +178,6 @@ El plan usa un valor por defecto en cada caso, así que **nada de esto te impide
 
 | Pregunta | Mientras no respondas | Antes de |
 |---|---|---|
-| **¿Es portafolio o un cine real?** | Portafolio | Fase E |
 | ¿En qué país y con qué moneda? | Un país de Latinoamérica, configurable | S5 (precios) |
 | ¿Qué impuestos lleva la entrada? Conviene confirmarlo con un contador | Precio con impuestos incluidos | S5 |
 | ¿El cliente puede cancelar? ¿Con qué plazo? | Sí, hasta 120 minutos antes, sin devolver el cargo por servicio | S10 |
@@ -230,7 +230,8 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 - La subida a .NET 10 y el arreglo de la solución, en una copia: compila sin errores ni avisos.
 - El bloqueo de butacas, en SQL con dos sesiones a la vez y en Java con 50 clientes compitiendo.
 - Las tablas del plan .NET, creadas sobre una base vacía en PostgreSQL 16.
-- El prototipo de Java: 27 de 27 pruebas.
+- El prototipo de Java: 32 de 32 pruebas.
+- Los avisos en vivo en Chromium, a través de Caddy, contra SignalR y contra Spring: se recuperan de un corte y de un reinicio de la API en uno o dos segundos una vez que vuelve.
 - El prototipo del mapa de butacas en React: 12 pruebas, sin fallos de accesibilidad en una sala pequeña.
 - La política de seguridad del navegador, con el servidor web Caddy.
 
@@ -238,6 +239,7 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 
 - **Las horas y las fechas.** Son la parte menos segura del plan.
 - El inicio de sesión con Keycloak y una pasarela de pago real.
+- Los avisos en vivo con varias copias de la API a la vez, y con muchos usuarios.
 - La prueba de 1.000 usuarios contra la API: solo se ejecutó contra un simulador, porque la API de reservas aún no existe.
 - PostgreSQL 18 con el esquema completo, el despliegue y la CI en GitHub.
 - Precios de hosting, requisitos legales y fiscales, y qué pasarelas operan en cada país.

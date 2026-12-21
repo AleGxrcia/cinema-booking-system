@@ -5,7 +5,7 @@
 > **Fuente de verdad técnica** para los documentos posteriores (plan de implementación, migración a Java, DevOps/herramientas). Las reglas de negocio del dominio cinematográfico se tratan en `01-dominio-y-reglas-de-negocio.md`; aquí solo se señalan las reglas mal ubicadas o incoherentes desde el punto de vista técnico.
 
 > **Decisiones posteriores que prevalecen sobre este documento.** La auditoría se conserva como se escribió; donde difiera, mandan los documentos siguientes:
-> - **Tiempo real del mapa:** SSE, no SignalR (03 ADR-018). Afecta a §9.5, §11.3 y al paquete `SignalR.StackExchangeRedis` de §12.
+> - **Tiempo real:** SignalR, como propone §9.5. El diseño definitivo, con tres hubs y solo por WebSocket, está en 03 §4.5.7. El paquete `SignalR.StackExchangeRedis` de §12 solo hace falta con más de una réplica.
 > - **PostgreSQL 18**, no 17 (06 §0.2).
 > - **Dockerfile, compose y CI:** usar los de 06 §3 y §8, que corrigen los de §12.
 > - **Duración del Sprint 0:** unas 9 semanas a tiempo parcial, no 5 (03 D-11).
@@ -1277,7 +1277,7 @@ sequenceDiagram
 | Dirección | Bidireccional | Servidor → cliente |
 | Grupos por función | Integrados (`Groups.AddToGroupAsync(conn, $"showtime:{id}")`) | A mano |
 | Varias réplicas | *Backplane* de Redis (`Microsoft.AspNetCore.SignalR.StackExchangeRedis`) | A mano (Redis pub/sub o `LISTEN/NOTIFY` de PostgreSQL) |
-| Cliente React | `@microsoft/signalr` (reconexión automática) | `EventSource` (no admite cabeceras de autenticación: el mapa es público, así que no importa) |
+| Cliente React | `@microsoft/signalr`, con reconexión propia: la que trae se rinde al cuarto intento (03 §4.5.7) | `EventSource` (no admite cabeceras de autenticación: el mapa es público, así que no importa) |
 | Veredicto | Recomendado: ecosistema .NET + React estándar | Alternativa ligera válida si se quiere evitar dependencias |
 
 **Protocolo:**
