@@ -602,7 +602,7 @@ Rutas de `web`:
 | `/mis-reservas` | Historial, con sesión |
 | `/buscar-reserva` | Código y correo, para invitados |
 
-El enlace de cancelación debe llevar el token detrás de `#` (`…/cancelar#t=…`): esa parte de la URL no viaja al servidor ni queda en sus registros. 03 no fija el formato del enlace; conviene acordarlo al hacer NOT-03 (S14).
+El enlace de cancelación debe llevar el token detrás de `#` (`…/cancelar#t=…`): esa parte de la URL no viaja al servidor ni queda en sus registros. 03 §4.5.5 fija ese formato.
 
 El cine y la fecha van en la URL para poder compartir el enlace y para que el botón Atrás funcione.
 
@@ -951,10 +951,10 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 | GET · PUT | `/cinemas/{cinemaId}/fee-policy` | `getFeePolicy` · `updateFeePolicy` | `{ mode, amount, refundableOnCustomerCancel }` | S6 |
 | GET · POST | `/tax-policies` | `listTaxPolicies` · `createTaxPolicy` | `{ countryCode, appliesTo, rate, includedInPrice, validFrom }` | S6 |
 | POST | `/pricing/simulate` | `simulatePricing` | Cotización con la regla aplicada en cada paso | S6 |
-| GET | `/showtimes/{showtimeId}/seat-map` | `adminGetSeatMap` | El mapa con `Available`, `Held`, `Sold` y `Blocked` (con motivo) | ver nota |
+| GET | `/showtimes/{showtimeId}/seat-map` | `adminGetSeatMap` | El mapa con `Available`, `Held`, `Sold` y `Blocked` (con motivo) | S12 |
 | POST | `/showtimes/{showtimeId}/seat-blocks` · `/seat-blocks/release` | `blockSeats` · `releaseBlockedSeats` | `{ seatIds[], reason }` · `{ seatIds[] }` → `204` | S12 |
-| GET | `/bookings?search=&cinemaId=&showtimeId=&status=&page=&pageSize=` | `adminListBookings` | Busca por código o correo → página. El correo llega enmascarado según el rol | ver nota |
-| GET | `/bookings/{bookingId}` | `adminGetBooking` | → `{ booking, timeline[], payments[], checkInAttempts[] }` | ver nota |
+| GET | `/bookings?search=&cinemaId=&showtimeId=&status=&page=&pageSize=` | `adminListBookings` | Busca por código o correo → página. El correo llega enmascarado según el rol | S12 |
+| GET | `/bookings/{bookingId}` | `adminGetBooking` | → `{ booking, timeline[], payments[], checkInAttempts[] }` | S12 |
 | GET | `/payments` · `/payments/{paymentId}` | `adminListPayments` · `adminGetPayment` | Página · detalle con reembolsos y avisos | S16 |
 | GET | `/refunds?status=ManualReview&page=&pageSize=` | `listRefunds` | Bandeja de Finanzas | S16 |
 | POST | `/refunds/{refundId}/retry` · `/resolve` | `retryRefund` · `resolveRefund` | → `202` · `{ providerRefundId?, notes }` → `204` | S16 |
@@ -964,7 +964,7 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 | GET | `/audit-log?module=&entity=&entityId=&actorId=&from=&to=&page=&pageSize=` | `listAuditLog` | → página de `{ occurredAtUtc, actorName, module, entity, entityId, action, before, after }` | S2 |
 | GET · POST | `/notifications` · `/notifications/{notificationId}/retry` | `adminListNotifications` · `retryNotification` | Correos fallidos y su reenvío | S15 |
 
-- **Nota:** 03 define estas tres operaciones, pero ninguna historia de su §8 las menciona. La pantalla de reservas las necesita en F8. Hay que asignarlas, como muy tarde, en S12.
+- **Nota:** 03 §8 las cubre en S12: `adminGetSeatMap` con BKG-12, y `adminListBookings` y `adminGetBooking` con BKG-18.
 - **El reembolso manual de una reserva es F2** (RN-PAY-018). En el MVP los reembolsos son automáticos, y Finanzas atiende los que quedan en `ManualReview`. No hay botón "Reembolsar" en la ficha de la reserva.
 - Las operaciones de menos uso (cerrar o reabrir un complejo, dar de baja una sala, quitar un mantenimiento, `acknowledgeRuntimeChange`, `syncPayment`) están en 03 §4 y no cambian ninguna decisión de esta parte.
 
@@ -1090,7 +1090,9 @@ axe detecta solo una parte de los problemas. Antes de publicar, haz una compra c
 
 **CSP: la pone Caddy (06 §4.3). ¿Basta `script-src 'self'` para `web` y `backoffice`? Sí. Lo que no basta son otras dos directivas.**
 
-Serví el build de Vite con la política exacta de 06 y lo abrí en Chromium ✅. La página usaba TanStack Router y Query, Zod, `Select` y `Dialog` de Radix, sonner y `qrcode.react`.
+> El `Caddyfile` de 06 §4.3 **ya incorpora** las correcciones de esta tabla. Se conserva para explicar por qué están ahí.
+
+Serví el build de Vite con la primera versión de esa política y lo abrí en Chromium ✅. La página usaba TanStack Router y Query, Zod, `Select` y `Dialog` de Radix, sonner y `qrcode.react`.
 
 | Directiva de 06 | ¿Basta? | Qué ocurrió | Qué hacer |
 |---|---|---|---|
@@ -1194,7 +1196,7 @@ Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de
 | **F5** Butacas | Mapa, bloqueo, contador, conflictos y consulta periódica; después, SSE. E2E 2 y 3 | 60 | **S9** · **S10** para SSE |
 | **F6** Compra | Boletos, datos, pasarela simulada, volver atrás, resultado y QR en pantalla; después, consulta de invitado y mis reservas. E2E 1, 4 y 5 | 50 | **S9** tipos de boleto · **S10** checkout · **S11** resultado y QR · **S13** consulta y mis reservas |
 | **F7** Puerta | Prueba de cámara, escaneo, resultados, código manual, contador. E2E 6 | 35 | **S13**. La prueba de cámara no necesita API |
-| **F8** Operación | Usuarios y auditoría; bloqueo de butacas; reservas; cancelación por el cliente y por el cine; bandeja de reembolsos. E2E 7 | 45 | **S2** usuarios y auditoría · **S12** bloqueo de butacas · **S14** cancelaciones · **S16** Finanzas. La consulta de reservas no tiene sprint asignado (§5.6) |
+| **F8** Operación | Usuarios y auditoría; bloqueo de butacas; reservas; cancelación por el cliente y por el cine; bandeja de reembolsos. E2E 7 | 45 | **S2** usuarios y auditoría · **S12** bloqueo de butacas · **S14** cancelaciones · **S16** Finanzas. **S12** consulta de reservas |
 | **F9** Salida | Accesibilidad manual, rendimiento, CSP, SEO, pasarela real | 40 | **S15** pasarela real · **S16** cierre |
 
 - **F4 va entre las dos mitades de F3.** Publicar una función exige que tenga precio (RN-SHW-014), y por eso 03 pone Tarifas antes que la cartelera.
