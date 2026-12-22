@@ -737,6 +737,7 @@ El handler comprueba antes el solape para dar un mensaje útil (`conflictingShow
 | `GET /admin/showtimes/{showtimeId}/cancellation-impact` | `showtimes.cancel` ⓒ | → `{bookings, tickets, refundTotal}`, para el aviso previo a cancelar | |
 | `GET /admin/showtimes/conflicts?cinemaId=` | `showtimes.manage` ⓒ | → `[{showtimeId, kind: RuntimeChanged \| Maintenance, detail}]` | |
 | `POST /admin/showtimes/{showtimeId}/acknowledge-runtime` | `showtimes.manage` ⓒ | → `204`: aplica la duración nueva cuando ya cabe | `409 Showtime.Overlap` |
+| `POST /admin/showtimes/{showtimeId}/use-current-layout` | `showtimes.manage` ⓒ | → `204`: pasa la función a la versión vigente del plano (RN-VEN-012). Es la única forma de cambiarla | `409 Showtime.HasSales` |
 
 **Cambio de duración de la película** (RN-MOV-015): al recibir `MovieRuntimeChangedV1`, por cada función futura se intenta recalcular dentro de un *savepoint*. Si cabe, se actualiza. Si PostgreSQL responde `23P01`, la función **se queda como estaba**, se guarda `pending_runtime_minutes` y aparece en `conflicts`. Nunca se mueve sola.
 
@@ -827,6 +828,8 @@ CREATE TABLE pricing.tax_policies (
 | `GET` · `PUT /admin/cinemas/{cinemaId}/fee-policy` | `{mode, amount, refundableOnCustomerCancel}` | |
 | `GET /admin/tax-policies` · `POST /admin/tax-policies` (solo `Admin`) | `{countryCode, appliesTo, rate, includedInPrice, validFrom}` | |
 | `POST /admin/pricing/simulate` | `{priceListId, format, auditoriumType, startsAtLocal, lines:[{seatType, ticketTypeCode}]}` → la cotización con la regla aplicada en cada paso | `422 Pricing.NoPrice` |
+
+`PriceList.MissingAdultPrice` significa: a un formato que ya tiene funciones publicadas dentro de la vigencia le falta precio de `ADULT` en algún día o franja. Los formatos sin funciones no bloquean. La respuesta de `publish` incluye además `warnings[]` con los casos de RN-PRC-021.
 
 **Eventos:** ninguno en el MVP. **Tareas:** ninguna.
 **Configuración** (`Pricing`): `RoundingMode=HalfUp`, `RoundingIncrement` por moneda, `ChildMaxAge=11`, `SeniorMinAge=60` (valores semilla de los tipos de boleto).
@@ -1299,7 +1302,7 @@ CREATE TABLE payments.provider_webhook_events (
 
 **Configuración** (`Payments`): `Provider=Fake`, `PaymentAttemptTtlMinutes=15`, `RefundMaxRetries=5`, y los secretos del proveedor. `ValidateOnStart` **impide arrancar en producción con `Provider=Fake`**.
 
-**Tests clave:** matriz de avisos duplicados, desordenados (`Failed` tras `Succeeded`) y sin firma; importe distinto → no confirma y alerta; la pasarela se cae al crear el checkout; un reembolso que falla 5 veces acaba en `ManualReview`; el mismo evento de cancelación dos veces → un solo reembolso.
+**Tests clave:** matriz de avisos duplicados, desordenados (`Failed` tras `Succeeded`) y sin firma; importe distinto → no confirma y alerta; la pasarela se cae al crear el checkout; un reembolso que falla el primer intento y sus 5 reintentos (6 en total, con esperas de 1, 5, 15, 60 y 240 min) acaba en `ManualReview`; el mismo evento de cancelación dos veces → un solo reembolso.
 **DoD:** §3.6 + la suite de contrato de `IPaymentGateway` pasa con la falsa. Si se hace S15 (opcional), **la misma suite** pasa contra el modo de prueba del proveedor.
 
 ---
@@ -1627,7 +1630,7 @@ La vuelta del navegador (paso anterior al bucle) **no confirma nada** (RN-PAY-00
 | F-13 | Importe o moneda distintos | No confirma, devuelve y **alerta**: indica un fallo nuestro o un intento de fraude | RN-RES-018 |
 | F-14 | El correo no sale | La reserva sigue confirmada y el QR está en la web | RN-NOT-002 |
 | F-15 | Mismo QR en dos puertas | Solo un `UPDATE` afecta a una fila. El otro ve `AlreadyUsed` con hora y puerta | RN-TKT-003 |
-| F-16 | El reembolso falla 5 veces | `ManualReview`, bandeja de Finanzas y alerta | RN-PAY-015 |
+| F-16 | El reembolso falla 6 veces (el intento y sus 5 reintentos) | `ManualReview`, bandeja de Finanzas y alerta | RN-PAY-015 |
 | F-17 | La puerta pierde la respuesta y reintenta | La misma `Idempotency-Key` repite el veredicto `Valid` | RN-TKT-003, 008 |
 | F-18 | Se cae un hub o se pierde un aviso | La web consulta cada 15 s, y al reconectar vuelve a unirse y recarga. Un salto de versión también recarga. La compra no se entera | RN-RES-028, ADR-018 |
 

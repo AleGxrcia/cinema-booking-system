@@ -28,7 +28,9 @@
 | **Seis situaciones** | Compra completa, otra persona se adelanta, los dos a la vez, se acaba el tiempo, el banco rechaza y el pago llega tarde |
 | **Constructor de salas** | Editas un texto y la sala cambia, con las reglas que aplicará el servidor |
 
-No hay servidor. Lo que responde es una simulación de unas 200 líneas en `reserva-de-butacas.js`, escrita con las reglas de 03 §4.5. **Es una referencia de aspecto y de comportamiento, no código para copiar al proyecto:** la versión real va en React y en .NET.
+Es una de las diez demos del sistema. Las demás, y lo que enseñaron, están en [10](10-demos-del-sistema.md).
+
+No hay servidor. Lo que responde es una simulación de unas 200 líneas en [`reserva-de-butacas.js`](../demo/reserva-de-butacas.js), escrita con las reglas de 03 §4.5. **Es una referencia de aspecto y de comportamiento, no código para copiar al proyecto:** la versión real va en React y en .NET.
 
 ---
 
@@ -124,7 +126,7 @@ R ...............WCS.
 | 3 · gran formato, inventada | 246 | 12 × 24 (2 pasillos) | 4 | Desde la izquierda | `Even` | `Rocker` |
 | 4 · VIP, inventada | 24 | 4 × 8 (2 pasillos) | 2 | Desde la izquierda | `Even` | `Recliner` |
 
-Los textos completos están en `ROOMS`, al principio de `reserva-de-butacas.js`.
+Los textos completos están en `ROOMS`, en [`comun.js`](../demo/comun.js).
 
 ### 4.2 El lector, en C#
 

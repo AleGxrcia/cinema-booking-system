@@ -442,7 +442,7 @@ Esta separación evita depender de trabajos programados para cambiar estados.
 | `PriceQuote` | Value object (resultado) | `QuoteId`, líneas (butaca, tipo de boleto, precio base, recargos, descuentos, impuestos), cargos, total, `Currency`, `PriceListVersion`, `ValidUntil` |
 | `PricingEngine` | Servicio de dominio | Resuelve la regla más específica y calcula, redondea y desglosa (Anexo B) |
 
-**Invariantes:** RN-PRC-001 … RN-PRC-020.
+**Invariantes:** RN-PRC-001 … RN-PRC-021.
 
 ### 5.5 Bookings (Reservas, inventario de butacas, boletos y check-in)
 
@@ -753,7 +753,7 @@ stateDiagram-v2
 |---|---|---|---|---|
 | RN-PRC-001 | Todo importe es `Money` (decimal + ISO 4217). Nunca se usa `float`. Se redondea a la unidad menor de la moneda con `{RoundingMode}` (por defecto *half-up*). El precio puede redondearse a un incremento mayor, como el peso entero, según `{RoundingIncrement}`. | Exactitud contable. | MVP | VO Money |
 | RN-PRC-002 | Un complejo tiene una sola moneda. Una reserva no mezcla monedas. | Simplicidad y cumplimiento. | MVP | Agregado:PriceList / Booking |
-| RN-PRC-003 | El precio base de un boleto depende de: complejo, formato de proyección, tipo de sala, tipo de butaca, tipo de boleto, día de la semana, franja horaria (según la hora **local** de `StartsAt`), festivos y canal. | Así fijan precios las cadenas. | MVP (formato, butaca, boleto, día, franja) / F2 (festivos, canal) | PriceRule + PricingEngine |
+| RN-PRC-003 | El precio base de un boleto depende de: complejo, formato de proyección, tipo de sala, tipo de butaca, tipo de boleto, día de la semana (el de `BusinessDate`, RN-SHW-011: la función de las 00:15 del miércoles paga tarifa de martes), franja horaria (según la hora **local** de `StartsAt`), festivos y canal. | Así fijan precios las cadenas. | MVP (formato, butaca, boleto, día, franja) / F2 (festivos, canal) | PriceRule + PricingEngine |
 | RN-PRC-004 | Gana la regla **más específica**. A igual especificidad, gana la de mayor `Priority`. Dos reglas con la misma especificidad y prioridad que coinciden son un error de configuración y se detectan al publicar el tarifario. | Determinismo. | MVP | PricingEngine + validación de PriceList |
 | RN-PRC-005 | Los tarifarios tienen vigencia (`ValidFrom`/`ValidTo`) y versiones. En un mismo complejo y fecha solo hay un tarifario `Published` vigente. Publicar uno nuevo con fecha futura no altera las ventas ya hechas. | Auditoría y cambios de precio planificados. | MVP | Agregado:PriceList |
 | RN-PRC-006 | Al bloquear butacas (o al elegir tipos de boleto) se genera un `PriceQuote` que **se congela en la reserva** mientras el bloqueo esté vigente. Si cambia el tarifario durante el bloqueo, se respeta el precio cotizado. | Lo que el cliente ve es lo que paga. | MVP | Booking (snapshot) |
@@ -771,6 +771,7 @@ stateDiagram-v2
 | RN-PRC-018 | Una cotización caduca a la vez que el bloqueo (`ValidUntil = HoldExpiresAt`). | Evita reutilizar precios viejos. | MVP | VO PriceQuote |
 | RN-PRC-019 | Los cambios en tarifarios, cargos e impuestos quedan auditados (quién, cuándo, antes y después). | Control interno. | MVP | Shared (auditoría) |
 | RN-PRC-020 | Los códigos promocionales y descuentos bancarios se aplican **después** del precio base y antes de impuestos (si los precios no incluyen impuestos), con límites de uso. | Promociones controladas. | F3 | Promotions |
+| RN-PRC-021 | Al publicar un tarifario se **avisa** si algún boleto reducido (`CHILD`, `SENIOR`, `COMPANION`) sale más caro que `ADULT` en la misma función y butaca. Es un aviso, no un bloqueo. | Una oferta creada solo para adultos deja al niño pagando más. Pasó en la propia demo. | MVP | Validación de PriceList |
 
 ### 7.5 Reservas, bloqueos e inventario de butacas (RN-RES)
 
@@ -850,6 +851,7 @@ stateDiagram-v2
 | RN-PAY-020 | Nunca se almacenan datos de tarjeta (PAN o CVV). Se usan la tokenización o el checkout alojado de la pasarela (PCI DSS SAQ A). | Cumplimiento PCI. | MVP | Arquitectura |
 | RN-PAY-021 | En taquilla, el pago en efectivo registra lo entregado, el cambio y el cierre de caja por turno y taquillero. | Control de caja. | F2 | Payments/BoxOffice |
 | RN-PAY-022 | Contracargos (chargebacks): se registran, se vinculan a la reserva y anulan los boletos si aún no se han usado. | Gestión del fraude. | F3 | Payments |
+| RN-PAY-023 | La conciliación (RN-PAY-019) va por **día de cobro**. Un cobro que el banco aún no liquida queda `InTransit` y se busca otra vez al día siguiente. Cada diferencia se cierra con una causa: en tránsito, reembolso hecho desde el banco o cobro sin reserva. | El banco corta su día a otra hora que el cine. Sin este estado, cada noche habría diferencias falsas. | F2 | Payments (worker) |
 
 ### 7.8 Usuarios, roles y privacidad (RN-USR)
 
@@ -889,6 +891,7 @@ stateDiagram-v2
 | RN-RPT-002 | Los reportes de una fecha operativa cerrada son **inmutables**. Las correcciones (reembolsos posteriores) se registran como ajustes en la fecha en que ocurren. | F2 |
 | RN-RPT-003 | Ocupación = boletos vendidos / capacidad de la función. Asistencia = check-ins / boletos vendidos. | F2 |
 | RN-RPT-004 | Reporte para la distribuidora con el porcentaje de alquiler pactado por película y semana (liquidación). | F3 |
+| RN-RPT-005 | Un día operativo solo se cierra si no quedan diferencias sin explicar en los cobros de sus reservas. Cerrar y registrar un reembolso de ese día usan el mismo candado, para que ninguno se cuele a mitad. Diseño en [10 §4](10-demos-del-sistema.md#4-lo-nuevo-el-cierre-del-día). | F2 |
 
 ### 7.11 Promociones y fidelización (RN-PRO) — F3
 

@@ -823,7 +823,7 @@ El resultado combina color, icono, texto, vibración y sonido. Quien revisa entr
 └───────────┴──────────────────────────────────────────────────────┘
 ```
 
-En el MVP basta con una tabla por sala y un formulario. La línea de tiempo es de solo lectura; **arrastrar funciones queda para F2**, porque el solape lo decide el servidor y el arrastre exige una alternativa accesible.
+En el MVP basta con una tabla por sala y un formulario. La línea de tiempo es de solo lectura; **arrastrar funciones queda para F2**, porque el solape lo decide el servidor y el arrastre exige una alternativa accesible. La [demo](10-demos-del-sistema.md) ya enseña las dos cosas: se arrastra o se usan botones de hora, y varios toques seguidos se envían como un solo cambio.
 
 **Ocupación en vivo (backoffice)**
 

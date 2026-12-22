@@ -77,7 +77,7 @@ const addDemo = d => DEMOS.push(d);
 
 const centro = {
   start() {
-    const order = ['inicio', 'programacion', 'tarifas', 'reserva', 'puerta', 'reembolsos', 'factura', 'cuadrante', 'archivos'];
+    const order = ['inicio', 'salas', 'programacion', 'tarifas', 'reserva', 'puerta', 'reembolsos', 'cierre', 'factura', 'cuadrante', 'archivos'];
     DEMOS.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     const nav = $('#nav'), main = $('#main');
     nav.innerHTML = DEMOS.map(d => `<a href="#${d.id}">${d.tab}</a>`).join('');

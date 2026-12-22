@@ -372,7 +372,7 @@ Esta es la pieza que justifica el módulo. Cada complejo define reglas sencillas
 | `Entrance` | Desde `offset_before_min` antes del inicio hasta `offset_after_min` después | 1 acomodador por cada 150 butacas que abren a la vez |
 | `Exit` | Desde el fin de la función hasta que la sala queda libre (`EndsAt` → `OccupiedUntil`) | 1 persona de limpieza, 2 si la sala pasa de 100 butacas |
 
-Cálculo: se divide el día operativo en franjas de 30 minutos y, en cada una, se toma el **máximo** simultáneo. Usa el **aforo**, no las ventas: el cuadrante se publica cuando casi no hay ventas (la previsión con ventas es C, `Could`).
+Cálculo: se divide el día operativo en franjas de 30 minutos y, en cada una, se toma el **máximo** simultáneo, mirando cada minuto. Con muestras cada 5 se escapa una limpieza que empieza a las 20:58, y la franja de las 20:30 parece cubierta. Usa el **aforo**, no las ventas: el cuadrante se publica cuando casi no hay ventas (la previsión con ventas es C, `Could`).
 
 **Ejemplo** (reglas inventadas; películas con 20 min de anuncios y 15 de limpieza):
 
