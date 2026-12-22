@@ -1,14 +1,4 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Demo de reserva de butacas</title>
-<meta name="claude:search" content="Prototipo interactivo de la compra de entradas de un cine: cartelera, mapa de butacas, tipos de boleto, pago y boleto con QR. Se ven a la vez dos compradores, la pantalla del personal y los mensajes entre navegador, API y base de datos. Incluye un constructor de salas a partir de texto. Fondo oscuro, butacas doradas o azules según la sala. También: seat map, seat picker, plano de sala.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
-<style>
+/* Aspecto común de todas las demos: colores, botones, teléfono, mapa de butacas y vista «por dentro» */
 :root{color-scheme:dark;--bg:#0c0b0a;--panel:#171513;--raise:#221f1c;--ink:#f6f2ec;--soft:#b4aca2;--line:#36312c;--red:#e3203b;--redhi:#ff8a98;--teal:#6fd0d3;--warn:#f0b64a;--ok:#7ccf8f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .brass{--f:#87672e;--e:#dcb95f;--g1:#262320;--g2:#080706}
 .indigo{--f:#3d419c;--e:#979cf8;--g1:#15153a;--g2:#05050d}
@@ -192,10 +182,10 @@ select,input[type=email],textarea{width:100%;min-height:46px;background:var(--ra
 /* Por dentro */
 .box{border:1px solid var(--line);border-radius:22px;background:var(--panel);overflow:hidden}
 .trace{height:704px;display:flex;flex-direction:column}
-.lanes{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-size:13px;line-height:1.2;font-weight:600;padding:10px 0;background:var(--raise)}
+.lanes{display:grid;grid-template-columns:repeat(var(--n),1fr);text-align:center;font-size:13px;line-height:1.2;font-weight:600;padding:10px 0;background:var(--raise)}
 .lanes span{padding:0 2px}
 .act{padding:12px 16px 4px;font-weight:600;font-size:17px;line-height:1.3}
-.steps{flex:1;overflow:auto;list-style:none;margin:0;padding:4px 0 16px;background:repeating-linear-gradient(90deg,#0000 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%,#0000 10% 20%)}
+.steps{flex:1;overflow:auto;list-style:none;margin:0;padding:4px 0 16px;background:repeating-linear-gradient(90deg,#0000 0 calc(50%/var(--n) - 1px),var(--line) calc(50%/var(--n) - 1px) calc(50%/var(--n)),#0000 calc(50%/var(--n)) calc(100%/var(--n)))}
 .st{padding:9px 0 0}
 .st>button{border:0;background:none;padding:4px 16px;text-align:start;font-size:15px;line-height:1.35;width:100%;min-height:32px;display:block}
 .st>button span{background:var(--panel);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:2px 4px;margin-left:-4px;border-radius:4px}
@@ -254,112 +244,3 @@ td:first-child{font-weight:600;font-size:17px;line-height:1.3;width:17%}
 @media(max-width:700px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:14px;border-top:1px solid var(--line)}.stack td{border:0;padding:4px 0;width:auto!important}.stack td:not(:first-child)::before{content:attr(data-l);display:block;font-size:13px;color:var(--soft);font-weight:600}.ph,.trace{height:min(704px,calc(100svh - 100px));min-height:600px}.facts{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-</style>
-</head>
-<body>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<defs>
-<linearGradient id="g-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset=".62" stop-color="#c4607a"/><stop offset="1" stop-color="#f3a765"/></linearGradient>
-<linearGradient id="g-river" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b05a78"/><stop offset="1" stop-color="#141a3c"/></linearGradient>
-<linearGradient id="g-planet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset="1" stop-color="#b8322a"/></linearGradient>
-<linearGradient id="g-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2b3f"/><stop offset="1" stop-color="#1c6b78"/></linearGradient>
-<linearGradient id="g-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff2b8" stop-opacity=".95"/><stop offset="1" stop-color="#fff2b8" stop-opacity="0"/></linearGradient>
-</defs>
-<symbol id="rocker" viewBox="0 0 40 38"><rect x="6" y="2" width="28" height="25" rx="5"/><rect x="1.5" y="4" width="8" height="25" rx="3"/><rect x="30.500" y="4" width="8" height="25" rx="3"/><rect x="7.500" y="25" width="25" height="10" rx="4"/><path d="M8 35h24" stroke="#0006" stroke-width="2"/></symbol>
-<symbol id="recliner" viewBox="0 0 40 42"><path d="M13 2h14q5 0 5 5v14H8V7q0-5 5-5z"/><path d="M8 15h24v17H8z"/><rect x="1.500" y="16" width="8" height="20" rx="3"/><rect x="30.500" y="16" width="8" height="20" rx="3"/><rect x="8" y="31" width="24" height="8" rx="3"/><path d="M10 39h20" stroke="#0006" stroke-width="2"/></symbol>
-<symbol id="wspace" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.500"/></symbol>
-<symbol id="ico-w" viewBox="0 0 40 40"><circle cx="17" cy="6" r="3" fill="#fff"/><path d="M17 13v11h10l5 9M17 18h8M13 20a9.500 9.500 0 1 0 12 13" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="ico-c" viewBox="0 0 40 40"><circle cx="15" cy="8" r="3" fill="#fff"/><path d="M15 14v11h9l5 8M11 21a9 9 0 1 0 12 12M29 5v10M24 10h10" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-
-<symbol id="po-casa" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice"><rect width="200" height="300" fill="url(#g-dusk)"/><circle cx="138" cy="112" r="30" fill="#ffe0a8"/><path d="M0 158q40-34 86-14t114-22v60H0z" fill="#7b4068"/><path d="M0 176q60-26 110-8t90-10v40H0z" fill="#4a2b55"/><rect y="192" width="200" height="108" fill="url(#g-river)"/><path d="M118 206h42M110 220h58M122 236h34M114 254h50" stroke="#ffe0a8" stroke-width="4" stroke-linecap="round" opacity=".75"/><path d="M26 196V136l34-26 34 26v60z" fill="#1c1430"/><path d="M60 110l34 26v60H74z" fill="#120c22"/><path d="M18 140l42-33 42 33" fill="none" stroke="#2d2147" stroke-width="7" stroke-linejoin="round"/><rect x="42" y="150" width="17" height="21" fill="#ffd277"/><path d="M50.500 150v21M42 160h17" stroke="#1c1430" stroke-width="2"/><path d="M32 196v20M58 196v24M88 196v20" stroke="#120c22" stroke-width="5"/><path d="M42 214h17M44 226h13" stroke="#ffd277" stroke-width="4" stroke-linecap="round" opacity=".8"/></symbol>
-
-<symbol id="po-orbita" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice"><rect width="200" height="300" fill="#180d24"/><g fill="#fff"><circle cx="24" cy="34" r="1.500"/><circle cx="70" cy="18" r="1"/><circle cx="150" cy="40" r="1.500"/><circle cx="182" cy="92" r="1"/><circle cx="36" cy="96" r="1"/><circle cx="112" cy="70" r="1"/><circle cx="14" cy="150" r="1.500"/><circle cx="60" cy="58" r="1"/></g><circle cx="128" cy="196" r="92" fill="url(#g-planet)"/><path d="M42 164q84 34 176-6M37 204q92 40 184 0M54 250q74 28 150-2" fill="none" stroke="#8c2430" stroke-width="9" opacity=".45"/><path d="M128 104a92 92 0 0 1 0 184 120 120 0 0 0 0-184z" fill="#2a0d22" opacity=".45"/><ellipse cx="128" cy="196" rx="146" ry="30" fill="none" stroke="#ffd9a0" stroke-width="5" transform="rotate(-18 128 196)" stroke-dasharray="300 170" stroke-dashoffset="-10"/><path d="M34 126q24-46 78-60" fill="none" stroke="#fff" stroke-width="2" opacity=".55"/><path d="M108 58l20 3-13 15z" fill="#fff"/></symbol>
-
-<symbol id="po-faro" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice"><rect width="200" height="300" fill="url(#g-sea)"/><path d="M64 96L200 34v116z" fill="url(#g-beam)"/><path d="M0 236q30-14 60 0t60 0 80-4v68H0z" fill="#0a3444"/><path d="M8 262l28-54h54l34 54z" fill="#071c26"/><path d="M44 212l8-104h26l8 104z" fill="#f1ece2"/><path d="M65 108h13l8 104H65z" fill="#c9c2b6"/><path d="M50.500 128h29l1.600 20H49zM47 168h36l1.600 20H45.500z" fill="#d6343f"/><rect x="48" y="102" width="34" height="7" rx="2" fill="#0b202b"/><rect x="53" y="84" width="24" height="18" fill="#fff2b8"/><path d="M49 84l16-15 16 15z" fill="#d6343f"/><path d="M0 256q25-12 50 0t50 0 50 0 50 0v44H0z" fill="#1c6b78"/><path d="M0 276q25-12 50 0t50 0 50 0 50 0v24H0z" fill="#0f4a57"/></symbol>
-
-<symbol id="po-carnaval" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice"><rect width="200" height="300" fill="#0f8f8a"/><path d="M0 0h200v110L0 190z" fill="#f2b632"/><path d="M56 128C18 116 8 74 28 40c4 34 22 48 52 56zM144 128c38-12 48-54 28-88-4 34-22 48-52 56z" fill="#f8f1e2"/><path d="M144 128c38-12 48-54 28-88 2 40-12 60-42 72z" fill="#d8cdb8"/><path d="M46 124q54-46 108 0c8 58-14 110-54 128-40-18-62-70-54-128z" fill="#d3223d"/><path d="M100 102q32 0 54 22c8 58-14 110-54 128z" fill="#a5152f"/><path d="M60 144l32 12-6 16q-22 2-26-28zM140 144l-32 12 6 16q22 2 26-28z" fill="#ffe9a8"/><circle cx="78" cy="160" r="5" fill="#1b0a10"/><circle cx="122" cy="160" r="5" fill="#1b0a10"/><path d="M90 186l10-24 10 24z" fill="#f2b632"/><path d="M66 200q34 20 68 0-6 34-34 38-28-4-34-38z" fill="#1b0a10"/><path d="M72 205l8 14 6-10 7 13 7-12 7 12 7-13 6 10 8-14" fill="#fff"/><g fill="#fff"><rect x="24" y="222" width="9" height="9" transform="rotate(20 28 226)"/><rect x="168" y="190" width="9" height="9" transform="rotate(35 172 194)"/><rect x="160" y="252" width="9" height="9"/></g><g fill="#f2b632"><circle cx="34" cy="262" r="5"/><circle cx="178" cy="228" r="5"/><circle cx="22" cy="200" r="4"/></g></symbol>
-</svg>
-
-<main>
-<section class="band top"><div class="in">
-  <h1>Reservar una butaca, por fuera y por dentro</h1>
-  <p class="lead">Dos personas compran para la misma función. Toca las butacas como en la app real y mira qué viaja al servidor, qué se guarda y qué ve la otra persona.</p>
-  <p class="auto" id="auto">O deja que la demo lo haga sola:</p>
-  <div class="row scen" id="scen" role="group" aria-labelledby="auto">
-    <button class="btn go" data-s="ok">Compra completa</button>
-    <button class="btn" data-s="live">Otra persona se adelanta</button>
-    <button class="btn" data-s="race">Los dos a la vez</button>
-    <button class="btn" data-s="ttl">Se acaba el tiempo</button>
-    <button class="btn" data-s="no">El banco rechaza</button>
-    <button class="btn" data-s="late">El pago llega tarde</button>
-  </div>
-  <div class="bench" id="bench" data-v="me">
-    <div class="tabs" role="tablist" aria-label="Qué pantalla ver" id="views">
-      <button role="tab" class="t-me" data-v="me" aria-selected="true">Tú</button>
-      <button role="tab" data-v="ot" aria-selected="false">Otra persona</button>
-      <button role="tab" data-v="st" aria-selected="false">Personal</button>
-      <button role="tab" class="t-in" data-v="in" aria-selected="false">Por dentro</button>
-    </div>
-    <div class="pane p-me"><p class="cap">Tú</p><div class="ph" id="c-me"></div><button class="now" data-goin></button></div>
-    <div class="pane p-ot"><p class="cap">Otra persona</p><div class="ph" id="c-ot"></div><button class="now" data-goin></button></div>
-    <div class="pane p-st"><p class="cap">Personal del cine</p><div class="ph" id="c-st"></div><button class="now" data-goin></button></div>
-    <div class="pane p-in"><p class="cap">Por dentro</p>
-      <div class="box trace">
-        <div class="lanes"><span>Tú</span><span>Otra persona</span><span>API .NET</span><span>Postgre&shy;SQL</span><span>Banco</span></div>
-        <p class="act" id="act" aria-live="polite"></p>
-        <ol class="steps" id="steps" tabindex="0" aria-label="Mensajes de la última acción"></ol>
-        <div class="db"><h3>Tabla seat_allocations <span id="ver"></span></h3><ul id="alloc"></ul></div>
-      </div>
-    </div>
-  </div>
-</div></section>
-
-<section class="band rooms brass" id="salas"><div class="in">
-  <h2>Cada sala es un texto que se convierte en plano</h2>
-  <p class="lead">Una letra es una butaca y un punto es un hueco. Edita el texto y la sala cambia al momento, con las mismas reglas que aplicará el servidor antes de publicarla.</p>
-  <div class="shop">
-    <div class="tabs" role="tablist" aria-label="Salas" id="rtabs"></div>
-    <div class="ed">
-      <label for="plan">Plano de la sala<textarea id="plan" spellcheck="false" autocapitalize="characters" autocomplete="off"></textarea></label>
-      <div class="two">
-        <label for="numb">Numerar<select id="numb"><option value="RightToLeft">Desde la derecha</option><option value="LeftToRight">Desde la izquierda</option></select></label>
-        <label for="spac">Separación<select id="spac"><option value="Even">Uniforme</option><option value="Pairs">De dos en dos</option></select></label>
-      </div>
-      <p style="font-size:15px;color:var(--soft)"><b style="color:var(--ink)">S</b> estándar, <b style="color:var(--ink)">P</b> preferente, <b style="color:var(--ink)">V</b> VIP o reclinable, <b style="color:var(--ink)">W</b> silla de ruedas, <b style="color:var(--ink)">C</b> acompañante, <b style="color:var(--ink)">.</b> hueco</p>
-      <div class="err" id="perr" role="status"></div>
-      <div class="row"><button class="btn" id="undo">Volver al original</button><button class="btn" id="copy">Copiar como JSON</button></div>
-    </div>
-    <div class="room">
-      <div class="row" style="padding:12px 18px 0;justify-content:space-between"><h3 id="rname"></h3><label class="chk"><input type="checkbox" id="gridon">Ver la cuadrícula</label></div>
-      <div id="rmap"></div>
-      <div class="facts" id="facts"></div>
-      <div class="insp" id="insp" aria-live="polite"></div>
-    </div>
-  </div>
-</div></section>
-
-<section class="band dark" id="recorrido"><div class="in">
-  <h2>El recorrido, del toque al boleto</h2>
-  <table class="stack">
-    <thead><tr><th>Paso</th><th>Qué hace el navegador</th><th>Qué hace la API</th><th>Qué queda guardado</th><th>Qué ven los demás</th></tr></thead>
-    <tbody id="walk"></tbody>
-  </table>
-</div></section>
-
-<section class="band" id="piezas"><div class="in">
-  <h2>Tres reglas lo sostienen todo</h2>
-  <div class="three">
-    <article><h3>El navegador elige, pero no aparta</h3><p>Marcar una butaca es local. Se pide el bloqueo de todas juntas al pulsar «Continuar», y no se dibuja como tuya hasta que el servidor contesta.</p><div class="cd"><pre id="k1"></pre></div></article>
-    <article><h3>La base de datos decide</h3><p>La clave primaria es función más butaca. Dos filas iguales no pueden existir, aunque falle todo lo demás. Una fila vencida se borra en el siguiente intento.</p><div class="cd"><pre id="k2"></pre></div></article>
-    <article><h3>SignalR avisa, pero no decide</h3><p>El aviso sale después del commit. Si se pierde uno, el número de versión lo delata y el navegador vuelve a pedir el mapa.</p><div class="cd"><pre id="k3"></pre></div></article>
-  </div>
-  <p class="foot">Todo lo que ves es una simulación dentro de esta página: no hay servidor, ni pagos, ni datos reales. Las películas, el cine y los precios son inventados. Las rutas, los códigos de error y el SQL son los del plan del proyecto.</p>
-</div></section>
-</main>
-<div class="vh" aria-live="polite" id="say"></div>
-
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="reserva-de-butacas.js"></script>
-</body>
-</html>

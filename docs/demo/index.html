@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cine Andino, demos del sistema</title>
+<meta name="claude:search" content="Centro de demos interactivas de un sistema para cines: mapa vivo de los módulos, programación de funciones, tarifas, reserva de butacas, control de entradas en la puerta, cancelaciones y reembolsos, factura electrónica, cuadrante de personal y archivos TXT de pagos. Cada demo se puede tocar y muestra los mensajes entre pantalla, API y base de datos. Fondo oscuro con salas de colores.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="comun.css">
+<link rel="stylesheet" href="centro.css">
+</head>
+<body>
+<header class="bar"><a class="brand" href="#inicio">Cine Andino</a><nav id="nav" class="scroll" aria-label="Demos"></nav></header>
+<p id="news" class="news" role="status" hidden></p>
+<main id="main"></main>
+<footer class="band end"><div class="in"><p>Todo es una simulación dentro de esta página: no hay servidor, pagos ni datos reales. El cine, las películas, las personas y los precios son inventados.</p></div></footer>
+<div class="vh" aria-live="polite" id="say"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="comun.js"></script>
+<script src="centro.js"></script>
+<script src="inicio.js"></script>
+<script src="programacion.js"></script>
+<script src="tarifas.js"></script>
+<script src="reserva-de-butacas.js"></script>
+<script src="puerta.js"></script>
+<script src="reembolsos.js"></script>
+<script>centro.start();</script>
+</body>
+</html>

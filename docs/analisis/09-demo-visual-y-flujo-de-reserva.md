@@ -1,7 +1,7 @@
 # 09 · Demo visual y flujo de reserva
 
 > **Para qué sirve:** ver cómo quedará la compra de entradas antes de programarla, y seguir una butaca desde que se toca en el navegador hasta que queda guardada.
-> **La demo:** [`docs/demo/reserva-de-butacas.html`](../demo/reserva-de-butacas.html). Ábrela con doble clic; no hay que instalar nada. Necesita internet solo para la letra y para dibujar el QR.
+> **La demo:** [`docs/demo/index.html`](../demo/index.html). Ábrela con doble clic; no hay que instalar nada. Necesita internet solo para la letra y para dibujar el QR.
 > **Fuente de verdad:** reglas en [01](01-dominio-y-reglas-de-negocio.md), tablas y API en [03](03-plan-implementacion-dotnet.md), pantallas en [05](05-frontend-react.md). Este documento añade lo que faltaba: el aspecto, cómo pasar una sala real a datos y el recorrido completo en un solo sitio.
 
 ## Índice

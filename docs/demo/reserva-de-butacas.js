@@ -1,202 +1,84 @@
-{
-'use strict';
-const $ = (s, r = document) => r.querySelector(s);
-const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const use = id => `<svg viewBox="${id === 'recliner' ? '0 0 40 42' : id === 'rocker' ? '0 0 40 38' : '0 0 40 40'}" aria-hidden="true"><use href="#${id}"/></svg>`;
-const money = n => 'RD$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const rnd = seed => () => (seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0, ((seed ^ (seed >>> 13)) >>> 0) / 4294967296);
-const hash = s => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
-const code = (n, abc) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => abc[b % abc.length]).join('');
-const byNumber = (a, b) => a.localeCompare(b, 'es', { numeric: true });
-const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a.at(-1);
-const icon = { back: '<path d="M15 5l-7 7 7 7"/>', big: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', small: '<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>' };
-const ico = (k, a, label) => `<button class="ic" data-a="${a}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon[k]}</svg></button>`;
+/* Reserva de butacas: dos compradores, la pantalla del personal y el constructor de salas. */
+addDemo({ id: 'reserva', tab: 'Reserva', raw: true, html: `
+<section class="band top"><div class="in">
+  <h1>Reservar una butaca, por fuera y por dentro</h1>
+  <p class="lead">Dos personas compran para la misma función. Toca las butacas como en la app real y mira qué viaja al servidor, qué se guarda y qué ve la otra persona.</p>
+  <p class="auto" id="auto">O deja que la demo lo haga sola:</p>
+  <div class="row scen" id="scen" role="group" aria-labelledby="auto">
+    <button class="btn go" data-s="ok">Compra completa</button>
+    <button class="btn" data-s="live">Otra persona se adelanta</button>
+    <button class="btn" data-s="race">Los dos a la vez</button>
+    <button class="btn" data-s="ttl">Se acaba el tiempo</button>
+    <button class="btn" data-s="no">El banco rechaza</button>
+    <button class="btn" data-s="late">El pago llega tarde</button>
+  </div>
+  <div class="bench" id="bench" data-v="me">
+    <div class="tabs" role="tablist" aria-label="Qué pantalla ver" id="views">
+      <button role="tab" class="t-me" data-v="me" aria-selected="true">Tú</button>
+      <button role="tab" data-v="ot" aria-selected="false">Otra persona</button>
+      <button role="tab" data-v="st" aria-selected="false">Personal</button>
+      <button role="tab" class="t-in" data-v="in" aria-selected="false">Por dentro</button>
+    </div>
+    <div class="pane p-me"><p class="cap">Tú</p><div class="ph" id="c-me"></div><button class="now" data-goin></button></div>
+    <div class="pane p-ot"><p class="cap">Otra persona</p><div class="ph" id="c-ot"></div><button class="now" data-goin></button></div>
+    <div class="pane p-st"><p class="cap">Personal del cine</p><div class="ph" id="c-st"></div><button class="now" data-goin></button></div>
+    <div class="pane p-in"><p class="cap">Por dentro</p>
+      <div class="box trace" id="trace"></div>
+    </div>
+  </div>
+</div></section>
 
-/* ───────── Salas: de texto a butacas ───────── */
-const TYPE = { S: 'Standard', P: 'Preferred', V: 'Vip', W: 'WheelchairSpace', C: 'Companion' };
-const ES = { Standard: 'estándar', Preferred: 'preferente', Vip: 'reclinable', WheelchairSpace: 'espacio para silla de ruedas', Companion: 'acompañante' };
-const ROOMS = [
-  { name: 'Sala 1', about: 'grande', theme: 'brass', style: 'rocker', styleName: 'Butaca mecedora', numbering: 'RightToLeft', spacing: 'Even', plan:
-`A SSSS.SSSSSSSSS.SSSS
-B SSSS.SSSSSSSSS.SSS.
-C SSSS.SSSSSSSSS.SSSS
-D SSSS.SSSSSSSSS.SSSS
-E SSSS.SSSSSSSSS.SSSS
-F SSSS.SSSSSSSSS.SSSS
-G .SCW.SSSSSSSSS.SSSS
-H SS...SSSSSSSSS.SSSS
-J .SSS.SSSSSSSSS.SSS.
-K SSSS.SSSSSSSSS.SSSS
-L SSSS.SSSSSSSSS.SSSS
-M SSSS.SSSSSSSSS.SSSS
-N SSSS.SSSSSSSSS.SSSS
-P .....SSSSSSSSS.SSSS
-Q ......CW..CWWC.SSS.
-R ...............WCS.` },
-  { name: 'Sala 2', about: 'reclinables', theme: 'indigo', style: 'recliner', styleName: 'Reclinable', numbering: 'RightToLeft', spacing: 'Pairs', plan:
-`A VVVVVVVVVV
-B VVVVVVVVVV
-C VVVVVVVVVV
-D VVVVVVVVVV
-E VVVVVVVVVV
-F .CCWWCCWWC` },
-  { name: 'Sala 3', about: 'gran formato', theme: 'teal', style: 'rocker', styleName: 'Butaca mecedora', numbering: 'LeftToRight', spacing: 'Even', plan:
-`A .....SSSSSSSSSSSSSS.....
-B .SSS.SSSSSSSSSSSSSS.SSS.
-C SSSS.SSSSSSSSSSSSSS.SSSS
-D SSSS.SSSSSSSSSSSSSS.SSSS
-E SSSS.SSPPPPPPPPPPSS.SSSS
-F SSSS.SSPPPPPPPPPPSS.SSSS
-G SSSS.SSPPPPPPPPPPSS.SSSS
-H SSSS.SSPPPPPPPPPPSS.SSSS
-J SSSS.SSSSSSSSSSSSSS.SSSS
-K SSSS.SSSSSSSSSSSSSS.SSSS
-L SSSS.CWWCSSSSSSCWWC.SSSS
-M .....SSSSSSSSSSSSSS.....` },
-  { name: 'Sala 4', about: 'VIP', theme: 'plum', style: 'recliner', styleName: 'Reclinable', numbering: 'LeftToRight', spacing: 'Even', plan:
-`A VV.VV.VV
-B VV.VV.VV
-C VV.VV.VV
-D CW.VV.WC` },
-];
+<section class="band rooms brass" id="salas"><div class="in">
+  <h2>Cada sala es un texto que se convierte en plano</h2>
+  <p class="lead">Una letra es una butaca y un punto es un hueco. Edita el texto y la sala cambia al momento, con las mismas reglas que aplicará el servidor antes de publicarla.</p>
+  <div class="shop">
+    <div class="tabs" role="tablist" aria-label="Salas" id="rtabs"></div>
+    <div class="ed">
+      <label for="plan">Plano de la sala<textarea id="plan" spellcheck="false" autocapitalize="characters" autocomplete="off"></textarea></label>
+      <div class="two">
+        <label for="numb">Numerar<select id="numb"><option value="RightToLeft">Desde la derecha</option><option value="LeftToRight">Desde la izquierda</option></select></label>
+        <label for="spac">Separación<select id="spac"><option value="Even">Uniforme</option><option value="Pairs">De dos en dos</option></select></label>
+      </div>
+      <p style="font-size:15px;color:var(--soft)"><b style="color:var(--ink)">S</b> estándar, <b style="color:var(--ink)">P</b> preferente, <b style="color:var(--ink)">V</b> VIP o reclinable, <b style="color:var(--ink)">W</b> silla de ruedas, <b style="color:var(--ink)">C</b> acompañante, <b style="color:var(--ink)">.</b> hueco</p>
+      <div class="err" id="perr" role="status"></div>
+      <div class="row"><button class="btn" id="undo">Volver al original</button><button class="btn" id="copy">Copiar como JSON</button></div>
+    </div>
+    <div class="room">
+      <div class="row" style="padding:12px 18px 0;justify-content:space-between"><h3 id="rname"></h3><label class="chk"><input type="checkbox" id="gridon">Ver la cuadrícula</label></div>
+      <div id="rmap"></div>
+      <div class="facts" id="facts"></div>
+      <div class="insp" id="insp" aria-live="polite"></div>
+    </div>
+  </div>
+</div></section>
 
-/** El número de una butaca sale de su columna, no de contar las que hay en la fila. */
-function parsePlan(text, { numbering, spacing }) {
-  const errors = [], rows = [];
-  text.split('\n').forEach((raw, i) => {
-    if (!raw.trim()) return;
-    const m = raw.toUpperCase().match(/^\s*([A-Z]{1,3})\s+([SPVWC.]+)\s*$/);
-    if (!m) return errors.push(`Línea ${i + 1}: escribe la letra de la fila, un espacio y las butacas con S, P, V, W, C o punto.`);
-    if (rows.some(r => r.label === m[1])) return errors.push(`La fila ${m[1]} está repetida (SeatLayout.DuplicateSeat).`);
-    rows.push({ label: m[1], cells: m[2] });
-  });
-  const columns = Math.max(0, ...rows.map(r => r.cells.length));
-  const busy = Array.from({ length: columns }, (_, x) => rows.some(r => (r.cells[x] ?? '.') !== '.'));
-  const number = [];
-  let n = 0;
-  for (let k = 0; k < columns; k++) { const x = numbering === 'RightToLeft' ? columns - 1 - k : k; if (busy[x]) number[x] = ++n; }
-  const seats = [];
-  rows.forEach((r, y) => [...r.cells].forEach((ch, x) => ch !== '.' && seats.push({
-    seatId: r.label + number[x], label: r.label + number[x], rowLabel: r.label, number: number[x], gridX: x, gridY: y, seatType: TYPE[ch], pairedSeatId: null })));
-  const at = new Map(seats.map(s => [`${s.gridX},${s.gridY}`, s]));
-  for (const w of seats.filter(s => s.seatType === 'WheelchairSpace')) {
-    const c = [-1, 1].map(d => at.get(`${w.gridX + d},${w.gridY}`)).find(s => s?.seatType === 'Companion' && !s.pairedSeatId);
-    if (c) { c.pairedSeatId = w.seatId; w.pairedSeatId = c.seatId; }
-    else errors.push(`${w.label} no tiene una butaca de acompañante al lado (SeatLayout.WheelchairWithoutCompanion).`);
-  }
-  if (!seats.length) errors.push('La sala no tiene ninguna butaca (SeatLayout.Empty).');
-  return { columns, rows: rows.length, rowLabels: rows.map(r => r.label), seats, errors, spacing, aisles: busy.flatMap((b, x) => b ? [] : [x]), byId: new Map(seats.map(s => [s.seatId, s])) };
-}
-for (const r of ROOMS) r.layout = parsePlan(r.plan, r);
+<section class="band dark" id="recorrido"><div class="in">
+  <h2>El recorrido, del toque al boleto</h2>
+  <table class="stack">
+    <thead><tr><th>Paso</th><th>Qué hace el navegador</th><th>Qué hace la API</th><th>Qué queda guardado</th><th>Qué ven los demás</th></tr></thead>
+    <tbody id="walk"></tbody>
+  </table>
+</div></section>
 
-/* ───────── Mapa: el mismo componente para cliente, personal y editor ───────── */
-class SeatMap {
-  constructor(el, room, layout, { onTap, label, always = false }) {
-    Object.assign(this, { el, room, layout, always });
-    el.classList.add('sm'); el.classList.toggle('rc', room.style === 'recliner');
-    const W = 600;
-    el.innerHTML = `<div class="fit"><svg class="scr" viewBox="0 0 ${W} 62" role="img" aria-label="La pantalla está arriba"><path d="M10 40Q${W / 2} -12 ${W - 10} 40"/><text x="${W / 2}" y="44">PANTALLA</text></svg><div class="gr" role="group" aria-label="${esc(label)}. Usa las flechas para moverte." style="--f0:var(--f);grid-template-columns:repeat(${layout.columns + 1},var(--c))"></div></div>`;
-    this.grid = $('.gr', el);
-    this.btn = new Map();
-    const html = layout.rowLabels.map((r, y) => `<span class="rl" aria-hidden="true" style="grid-area:${y + 1}/1">${esc(r)}</span>`);
-    for (const s of layout.seats) {
-      const side = layout.spacing === 'Pairs' && !/W|C/.test(s.seatType[0]) ? (s.gridX % 2 ? ' r' : ' l') : '';
-      const inner = s.seatType === 'WheelchairSpace' ? use('wspace') + `<span class="wc">${use('ico-w')}</span>`
-        : use(room.style) + (s.seatType === 'Companion' ? `<span class="wc">${use('ico-c')}</span>` : `<span>${esc(s.label)}</span>`);
-      html.push(`<button type="button" class="s ${s.seatType[0]}${side}" data-id="${esc(s.seatId)}" tabindex="-1" style="grid-area:${s.gridY + 1}/${s.gridX + 2}">${inner}</button>`);
-    }
-    this.grid.innerHTML = html.join('');
-    this.grid.querySelectorAll('.s').forEach(b => this.btn.set(b.dataset.id, b));
-    this.focusId = layout.seats[Math.floor(layout.seats.length / 2)]?.seatId;
-    if (this.focusId) this.btn.get(this.focusId).tabIndex = 0;
-    this.grid.onclick = e => {
-      const b = e.target.closest('.s');
-      if (!b) return this.small && this.zoom(true, e);
-      if (this.small && e.detail) return this.zoom(true, e, b);          // con el dedo, primero acerca
-      this.focus(b.dataset.id, false); onTap(layout.byId.get(b.dataset.id));
-    };
-    this.grid.onkeydown = e => {
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      const c = layout.byId.get(this.focusId);
-      const best = layout.seats.filter(s => d[0] ? s.gridY === c.gridY && (s.gridX - c.gridX) * d[0] > 0 : (s.gridY - c.gridY) * d[1] > 0)
-        .sort((a, b) => Math.abs(a.gridY - c.gridY) - Math.abs(b.gridY - c.gridY) || Math.abs(a.gridX - c.gridX) - Math.abs(b.gridX - c.gridX))[0];
-      if (best) this.focus(best.seatId, true);
-    };
-    this.big = false;
-    this.ro = new ResizeObserver(() => this.size());
-    this.ro.observe(el);
-    this.size();
-  }
-  focus(id, move) { this.btn.get(this.focusId).tabIndex = -1; this.focusId = id; const b = this.btn.get(id); b.tabIndex = 0; if (move) b.focus(); }
-  size() {
-    const w = this.el.clientWidth; if (!w) return;
-    const fit = Math.min(44, (w - 10) / (this.layout.columns + 1));
-    this.small = !this.always && !this.big && fit < 24;                  // 24 px: mínimo táctil de WCAG 2.5.8
-    this.canZoom = !this.always && fit < 24;
-    this.el.style.setProperty('--c', (this.big ? 40 : this.always && w > 560 ? Math.max(30, fit) : fit).toFixed(2) + 'px');
-    this.el.classList.toggle('big', this.big || this.always && w > 560 || fit >= 24);
-    this.el.classList.toggle('pan', this.el.scrollWidth > this.el.clientWidth + 2);
-    this.onsize?.();
-  }
-  zoom(on, e, b) {
-    const r = this.grid.getBoundingClientRect(), fx = e ? (e.clientX - r.left) / r.width : .5, fy = e ? (e.clientY - r.top) / r.height : .5;
-    this.big = on; this.size();
-    if (on) { const g = this.grid; this.el.scrollTo(g.offsetLeft + fx * g.scrollWidth - this.el.clientWidth / 2, g.offsetTop + fy * g.scrollHeight - this.el.clientHeight / 2); }
-    if (b) this.focus(b.dataset.id, false);
-  }
-  paint(state) {                                                         // state(seat) → { cls, text, pressed, off }
-    for (const s of this.layout.seats) {
-      const b = this.btn.get(s.seatId), v = state(s), key = v.cls + v.text;
-      if (b._k === key) continue;
-      b._k = key;
-      b.classList.remove('on', 'x', 'sold', 'held', 'blk');
-      if (v.cls) b.classList.add(v.cls);
-      b.setAttribute('aria-label', `Fila ${s.rowLabel}, ${s.seatType === 'WheelchairSpace' ? 'lugar' : 'butaca'} ${s.number}, ${ES[s.seatType]}, ${v.text}`);
-      if (v.pressed == null) b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', v.pressed);
-      if (v.off) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
-    }
-  }
-  destroy() { this.ro.disconnect(); }
-}
-
+<section class="band" id="piezas"><div class="in">
+  <h2>Tres reglas lo sostienen todo</h2>
+  <div class="three">
+    <article><h3>El navegador elige, pero no aparta</h3><p>Marcar una butaca es local. Se pide el bloqueo de todas juntas al pulsar «Continuar», y no se dibuja como tuya hasta que el servidor contesta.</p><div class="cd"><pre id="k1"></pre></div></article>
+    <article><h3>La base de datos decide</h3><p>La clave primaria es función más butaca. Dos filas iguales no pueden existir, aunque falle todo lo demás. Una fila vencida se borra en el siguiente intento.</p><div class="cd"><pre id="k2"></pre></div></article>
+    <article><h3>SignalR avisa, pero no decide</h3><p>El aviso sale después del commit. Si se pierde uno, el número de versión lo delata y el navegador vuelve a pedir el mapa.</p><div class="cd"><pre id="k3"></pre></div></article>
+  </div>
+</div></section>
+`, mount() {
 /* ───────── Películas, funciones y precios ───────── */
-const FILMS = [
-  { id: 'casa', art: 'po-casa', title: 'La casa del río', info: '118 min · +12 · Drama', shows: [['16:10', 0, '2D doblada'], ['18:40', 0, '2D doblada'], ['20:10', 1, '2D subtitulada']] },
-  { id: 'orbita', art: 'po-orbita', title: 'Órbita', info: '141 min · +15 · Acción', shows: [['17:00', 2, 'IMAX doblada'], ['20:30', 2, 'IMAX subtitulada'], ['22:45', 1, '2D doblada']] },
-  { id: 'faro', art: 'po-faro', title: 'El último faro', info: '96 min · Todo público · Aventura', shows: [['15:20', 1, '2D doblada'], ['19:00', 3, '2D subtitulada']] },
-  { id: 'carnaval', art: 'po-carnaval', title: 'Carnaval', info: '104 min · +12 · Comedia', shows: [['18:00', 3, '2D en español'], ['21:50', 0, '2D en español']] },
-];
 const TICKETS = { ADULT: 'Adulto', CHILD: 'Niño (≤ 11)', SENIOR: 'Adulto mayor', COMPANION: 'Acompañante' };
-const PRICE = { Standard: [180, 140], Preferred: [230, 180], Vip: [280, 220], WheelchairSpace: [180, 140], Companion: [180, 140] };
-const priceOf = (seat, t) => PRICE[seat.seatType][t === 'ADULT' ? 0 : 1];
-const FEE = 20, HOLD = 8 * 60e3, PAY = 10 * 60e3, MAX = 10;
-const today = new Date();
-const DAYS = [1, 2, 3, 4].map(d => new Date(today.getFullYear(), today.getMonth(), today.getDate() + d));
-const dayName = d => new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-const shortDay = d => new Intl.DateTimeFormat('es-DO', { weekday: 'short', day: 'numeric', month: 'short' }).format(d).replaceAll('.', '');
+const priceOf = (b, l) => PRICING.line({ ticket: l.type, seat: l.seat.seatType, ...b.ctx }, b.rules).price;      // precio congelado al apartar (RN-PRC-006)
+const FEE = PRICING.fee, HOLD = 8 * 60e3, PAY = 10 * 60e3, MAX = 10;
 const MAIN = '0|casa|1';
 
-/* ───────── Registro de lo que pasa por dentro ───────── */
-const LANE = { me: 0, ot: 1, api: 2, db: 3, bank: 4 };
-const trace = {
-  start(title) { this.title = title; $('#act').textContent = title; $('#steps').innerHTML = ''; },
-  step(from, to, text, src, o = {}) {
-    const a = LANE[from] * 20 + 10, b = LANE[to] * 20 + 10, li = document.createElement('li');
-    li.className = 'st' + (o.bad ? ' bad' : '') + (o.push ? ' rt' : '');
-    const arrow = a === b ? `<i class="sf" style="left:${a}%"></i>` : `<i class="${b > a ? 'rt' : 'lt'}${o.reply || o.push ? ' rp' : ''}" style="left:${Math.min(a, b)}%;width:${Math.abs(a - b)}%"></i>`;
-    li.innerHTML = `<button type="button" ${src ? `aria-expanded="${!!o.open}"` : 'disabled'}><span>${esc(text)}</span>${src ? ' <span><em></em></span>' : ''}</button><div class="trk">${arrow}</div>${src ? `<pre ${o.open ? '' : 'hidden'}>${esc(src)}</pre>` : ''}`;
-    const em = $('em', li), pre = $('pre', li);
-    if (src) { em.textContent = o.open ? 'Ocultar' : 'Ver'; $('button', li).onclick = e => { pre.hidden = !pre.hidden; em.textContent = pre.hidden ? 'Ver' : 'Ocultar'; e.currentTarget.setAttribute('aria-expanded', !pre.hidden); }; }
-    const ol = $('#steps'); ol.append(li); ol.scrollTop = ol.scrollHeight;
-    document.querySelectorAll('[data-goin]').forEach(x => x.innerHTML = `<b>${esc(this.title)}.</b> ${esc(text)} <u>Ver por dentro</u>`);
-    return sleep(o.fast ? 0 : 260);
-  },
-};
-const json = o => JSON.stringify(o, null, 2);
+const trace = new Trace($('#trace'), [['me', 'Tú'], ['ot', 'Otra persona'], ['api', 'API .NET'], ['db', 'Postgre&shy;SQL'], ['bank', 'Banco']], {
+  extra: '<div class="db"><h3>Tabla seat_allocations <span id="ver"></span></h3><ul id="alloc"></ul></div>',
+  onStep: (title, text) => document.querySelectorAll('[data-goin]').forEach(x => x.innerHTML = `<b>${esc(title)}.</b> ${esc(text)} <u>Ver por dentro</u>`),
+});
 
 /* ───────── Servidor simulado: mismas reglas que 03 §4.5 ───────── */
 const server = {
@@ -206,12 +88,7 @@ const server = {
     if (this.shows.has(id)) return this.shows.get(id);
     const [d, f, i] = id.split('|'), film = FILMS.find(x => x.id === f), [time, r, format] = film.shows[i], room = ROOMS[r];
     const s = { id, film, time, format, room, layout: room.layout, day: DAYS[d], version: 41, alloc: new Map(), queue: Promise.resolve(), waiting: 0 };
-    const sell = x => s.alloc.set(x, { status: 'Sold', seed: true });
-    if (r === 1) ['D6', 'D5', 'D2', 'D1', 'E6', 'E5', 'F7', 'F6', 'F3', 'F2'].forEach(sell);     // ocupación de la segunda referencia
-    else {
-      const next = rnd(hash(id)), all = room.layout.seats.filter(x => !/W|C/.test(x.seatType[0]));
-      for (let k = 0; k < all.length / 11; k++) { const at = Math.floor(next() * all.length), n = 2 + Math.floor(next() * 3); for (let j = at; j < at + n && all[j]; j++) if (all[j].rowLabel === all[at].rowLabel && !(id === MAIN && /^[GH](5|6|7|8|9|10|11)$/.test(all[j].seatId))) sell(all[j].seatId); }
-    }
+    seedSold(id).forEach(x => s.alloc.set(x, { status: 'Sold', seed: true }));
     this.shows.set(id, s);
     return s;
   },
@@ -231,9 +108,9 @@ const server = {
     return Promise.all((to.length ? to : [from]).map(c => trace.step('api', c.lane, `SignalR ${c.lane === 'me' ? 'te avisa' : 'avisa a la otra persona'}: ${ids.length ? `${list(ids)} ${status === 'Taken' ? 'ocupadas' : 'libres'}` : 'nada cambia en su mapa'}, versión ${s.version}`, `SeatsChanged ${json(msg)}`, { push: true })));
   },
   view(b) {
-    const lines = b.lines.map(l => ({ seatId: l.seat.seatId, seatType: l.seat.seatType, ticketTypeCode: l.type, price: { amount: priceOf(l.seat, l.type), currency: 'DOP' } }));
+    const lines = b.lines.map(l => ({ seatId: l.seat.seatId, seatType: l.seat.seatType, ticketTypeCode: l.type, price: { amount: priceOf(b, l), currency: 'DOP' } }));
     const tickets = lines.reduce((t, l) => t + l.price.amount, 0), fee = FEE * lines.length, total = tickets + fee;
-    const tax = Math.round(lines.reduce((t, l) => t + Math.round((l.price.amount + FEE) * 1800 / 118) / 100, 0) * 100) / 100;     // ITBIS línea a línea
+    const tax = cents(lines.reduce((t, l) => t + itbis(l.price.amount), itbis(fee)));     // ITBIS línea a línea; el cargo es una línea (01 Anexo B)
     return { id: b.id, bookingCode: b.code, status: b.status, serverTimeUtc: new Date(this.now()).toISOString(), holdExpiresAtUtc: b.until ? new Date(b.until).toISOString() : null, paymentAttemptsLeft: 3 - b.attempts, lines, totals: { tickets, serviceFee: fee, tax, total } };
   },
   fail(c, status, codeName, extra = {}) {
@@ -271,7 +148,7 @@ RETURNING seat_id;`, { open: true });
         await trace.step('api', 'db', 'Deshace todo: o todas o ninguna', 'ROLLBACK;');
         return this.fail(c, 409, 'Booking.Seat.AlreadyTaken', { takenSeatIds: taken });
       }
-      const b = { id: crypto.randomUUID(), showId, status: 'Held', until: this.now() + HOLD, attempts: 0, code: null, owner: c, lines: seats.map(seat => ({ seat, type: seat.seatType === 'Companion' ? 'COMPANION' : 'ADULT' })) };
+      const b = { id: crypto.randomUUID(), showId, status: 'Held', until: this.now() + HOLD, attempts: 0, code: null, owner: c, rules: PRICING.rules, ctx: priceCtx(s.day, s.time, s.format), lines: seats.map(seat => ({ seat, type: seat.seatType === 'Companion' ? 'COMPANION' : 'ADULT' })) };
       const freed = old ? old.lines.map(l => l.seat.seatId).filter(x => !ids.includes(x)) : [];
       if (old) { old.status = 'Abandoned'; old.lines.forEach(l => mine(l.seat.seatId) && s.alloc.delete(l.seat.seatId)); }
       ids.forEach(x => s.alloc.set(x, { status: 'Held', until: b.until, bookingId: b.id, who: c.name }));
@@ -469,7 +346,7 @@ class Client {
   async unpay() { trace.start('Volver atrás desde el banco'); await trace.step(this.lane, 'api', 'Cancela el cobro y la reserva vuelve a «Held»', 'POST /bookings/{id}/checkout/cancel'); this.booking.status = 'Held'; this.booking.attempts--; drawTable(); this.go('tickets'); }
   onStatus(b) {
     if (b !== this.booking) return;
-    if (b.status === 'Confirmed') this.go('done');
+    if (b.status === 'Confirmed') { this.go('done'); announce(b); }
     else if (b.status === 'Refunded') this.go('refund');
     else if (b.status === 'Held') { this.go('tickets'); this.toast(`El banco no aprobó el pago. Tus butacas siguen apartadas; te quedan ${3 - b.attempts} intentos`); }
     else this.go('expired');
@@ -497,7 +374,7 @@ class Client {
       const f = FILMS[0];
       el.innerHTML = `<div class="bd"><div class="hero">${`<svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg>`}<div><h3>Cine Andino</h3><p style="font-size:15px">Santo Domingo</p></div></div>
         <div class="days" role="group" aria-label="Día">${DAYS.map((d, i) => `<button data-a="day:${i}" aria-pressed="${i === this.day}">${i ? new Intl.DateTimeFormat('es-DO', { weekday: 'long' }).format(d) : 'mañana'}<b>${d.getDate()}</b></button>`).join('')}</div>
-        ${FILMS.map(f => `<article class="film"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg><div><h3>${f.title}</h3><p>${f.info}</p><div class="times">${f.shows.map(([t, r, x], i) => `<button class="${ROOMS[r].theme}" data-a="show:${this.day}|${f.id}|${i}"><b>${t}</b>${ROOMS[r].name}, ${x.split(' ')[0]}</button>`).join('')}</div></div></article>`).join('')}</div>`;
+        ${FILMS.map(f => `<article class="film"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg><div><h3>${f.title}</h3><p>${f.info}</p><div class="times">${billboard(f, this.day).map(([t, r, x, i]) => `<button class="${ROOMS[r].theme}" data-a="show:${this.day}|${f.id}|${i}"><b>${t}</b>${ROOMS[r].name}, ${x.split(' ')[0]}</button>`).join('')}</div></div></article>`).join('')}</div>`;
     } else if (this.view === 'map') {
       const L = s.layout, types = [...new Set(L.seats.map(x => x.seatType))];
       const main = types.filter(t => !/W|C/.test(t[0]));
@@ -510,7 +387,7 @@ class Client {
       this.sm.onsize = sync; sync(); this.paint();
     } else if (this.view === 'tickets') {
       const v = server.view(this.booking), t = v.totals, keepEmail = this.email;
-      el.innerHTML = this.head('Tus boletos', when, clock) + `<div class="bd ${s.room.theme}">${this.booking.lines.map(l => { const id = l.seat.seatId, opts = l.seat.seatType === 'Companion' ? ['COMPANION', 'ADULT'] : ['ADULT', 'CHILD', 'SENIOR']; return `<div class="ln"><span class="num">${id}</span><select id="${this.id}-t-${id}" data-type="${id}" aria-label="Boleto de ${id}">${opts.map(o => `<option value="${o}" ${o === l.type ? 'selected' : ''}>${TICKETS[o]}</option>`).join('')}</select><span class="amt">${money(priceOf(l.seat, l.type))}</span></div>`; }).join('')}
+      el.innerHTML = this.head('Tus boletos', when, clock) + `<div class="bd ${s.room.theme}">${this.booking.lines.map(l => { const id = l.seat.seatId, opts = l.seat.seatType === 'Companion' ? ['COMPANION', 'ADULT'] : ['ADULT', 'CHILD', 'SENIOR']; return `<div class="ln"><span class="num">${id}</span><select id="${this.id}-t-${id}" data-type="${id}" aria-label="Boleto de ${id}">${opts.map(o => `<option value="${o}" ${o === l.type ? 'selected' : ''}>${TICKETS[o]}</option>`).join('')}</select><span class="amt">${money(priceOf(this.booking, l))}</span></div>`; }).join('')}
         <dl class="sum"><dt>Cargo por servicio (${v.lines.length})</dt><dd>${money(t.serviceFee)}</dd><dt>ITBIS incluido</dt><dd>${money(t.tax)}</dd><dt class="t">Total</dt><dd class="t">${money(t.total)}</dd></dl>
         <label class="fld" for="${this.id}-em">Correo para enviarte los boletos<input id="${this.id}-em" type="email" required value="${esc(keepEmail)}"></label>
         <label class="chk"><input type="checkbox" class="terms" id="${this.id}-ok" ${this.terms ? 'checked' : ''}>Acepto los términos de compra</label></div>
@@ -530,14 +407,6 @@ class Client {
     }
   }
 }
-function qrSvg(text, seat) {
-  if (typeof qrcode !== 'function') return '<p>No se pudo dibujar el QR. Sirve el código:</p>';
-  const q = qrcode(0, 'M'); q.addData(text); q.make();
-  const n = q.getModuleCount(); let d = '';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 2} ${y + 2}h1v1h-1z`;
-  return `<svg viewBox="0 0 ${n + 4} ${n + 4}" role="img" aria-label="Código QR de ${seat}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 4}v${n + 4}H0z"/><path fill="#000" d="${d}"/></svg>`;
-}
-
 /* ───────── La pantalla del personal ───────── */
 const staff = {
   showId: MAIN,
@@ -556,8 +425,6 @@ const staff = {
     $('#c-st .stats').innerHTML = [[s.layout.seats.length, 'aforo'], [n.Sold, 'vendidas'], [n.Held, 'apartadas'], [n.Blocked, 'bloqueadas']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
   },
 };
-const say = t => { $('#say').textContent = ''; setTimeout(() => $('#say').textContent = t, 40); };
-
 function drawTable() {
   const s = server.show(me.showId ?? MAIN), rows = [...s.alloc].filter(([, a]) => !a.seed), seeds = s.alloc.size - rows.length;
   $('#ver').textContent = `versión ${s.version}, ${seeds} vendidas de antes`;
@@ -600,11 +467,14 @@ $('#scen').onclick = async e => {
   try { await PLAY[k](); } finally { running = false; document.querySelectorAll('#scen button').forEach(b => b.disabled = false); }
 };
 
-/* ───────── Pestañas ───────── */
-function tabs(box, attr, on) {
-  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; [...box.children].forEach(x => { x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; }); on(b.dataset[attr]); };
-  box.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const a = [...box.children].filter(x => x.offsetParent), i = a.indexOf(document.activeElement); const b = a[(i + d + a.length) % a.length]; b.focus(); b.click(); };
+/** La compra aparece también en la puerta, en la factura y en los reembolsos. */
+function announce(b) {
+  const s = server.show(b.showId);
+  mundo.buy({ code: b.code, who: b.owner.name, showId: b.showId, time: s.time, day: s.day, room: s.room, film: s.film, lines: b.tickets.map(t => ({ seat: t.seat.label, seatType: t.seat.seatType, type: t.type, price: priceOf(b, t), qr: t.qr })) });
 }
+mundo.on('programa', id => server.shows.delete(id));                      // cambió de hora o de sala, sin ventas
+
+/* ───────── Pestañas ───────── */
 const showView = v => { const w = innerWidth >= 1120 && (v === 'me' || v === 'in') ? 'ot' : v; $('#bench').dataset.v = w; [...$('#views').children].forEach(x => x.setAttribute('aria-selected', x.dataset.v === w)); };
 tabs($('#views'), 'v', showView);
 document.querySelectorAll('[data-goin]').forEach(b => b.onclick = () => showView('in'));
@@ -696,4 +566,4 @@ const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ i: lab.i, plan: $('#plan').value, n: $('#numb').value, s: $('#spac').value }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);
 window.demo = { trace, server, me, ot, staff, ROOMS, parsePlan, PLAY };          // para las pruebas y para curiosear en la consola
-}
+} });
