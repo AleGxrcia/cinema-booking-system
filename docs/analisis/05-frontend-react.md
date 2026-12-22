@@ -342,6 +342,8 @@ type SeatMapSnapshot = {
   salesStatus: 'NotYetOnSale' | 'OnSale' | 'Closed' | 'Cancelled';
   columns: number;
   rows: number;
+  seatStyle: 'Rocker' | 'Recliner';    // qué butaca se dibuja
+  seatSpacing: 'Even' | 'Pairs';       // de dos en dos: solo visual (09 §4.1)
   seats: {
     seatId: string;
     label: string;       // "F12"
@@ -372,7 +374,7 @@ type SeatMapSnapshot = {
 
 **Zoom en el móvil:** una sala de 20 columnas a 32 px mide unos 700 px, el doble que un teléfono.
 
-- **MVP:** contenedor con desplazamiento nativo y botones `−` y `+` que cambian el tamaño de celda con una variable CSS. No necesita librería, funciona con teclado y no interfiere con el gesto de página.
+- **MVP:** se abre con la sala entera. Si la butaca mide menos de 24 px, **el primer toque acerca** a 40 px y el segundo elige; un botón vuelve a la vista general ([09 §2](09-demo-visual-y-flujo-de-reserva.md#2-de-las-fotos-al-diseño)). Solo cambia una variable CSS y se desplaza con el gesto normal: no necesita librería y funciona con teclado.
 - **Después**, si las pruebas con usuarios lo piden: pellizco con `react-zoom-pan-pinch` 📦 4.4.0. Los botones se conservan, porque WCAG 2.5.1 exige una alternativa al gesto.
 - El objetivo táctil mínimo es de 24 × 24 px (WCAG 2.5.8). No permitas alejar por debajo de ese tamaño y seguir seleccionando.
 
@@ -390,7 +392,7 @@ En la web pública:
 | `Taken` | No es mía | Ocupada | No |
 
 - **Las butacas propias también llegan como `Taken`.** El componente recibe aparte los `seatId` de la reserva actual (`ownSeatIds`) ✅. Sin eso, quien vuelve al mapa ve sus butacas como ajenas.
-- **Nunca solo con color** (WCAG 1.4.1): la seleccionada lleva una marca, la ocupada un aspa, y la silla de ruedas su icono.
+- **Nunca solo con color** (WCAG 1.4.1): la seleccionada lleva una marca, la ocupada va hueca y sin número, y la silla de ruedas lleva su icono. Todos los estados están en [09 §3](09-demo-visual-y-flujo-de-reserva.md#3-lenguaje-visual).
 - En el backoffice, el mismo componente distingue `Held`, `Sold` y `Blocked`, para bloquear y liberar butacas.
 
 ### 3.4 Accesibilidad
@@ -416,7 +418,7 @@ El servidor valida siempre. La interfaz solo evita el error y lo explica.
 | RN-RES-007 máximo de boletos | Al llegar al límite, las demás quedan en `aria-disabled` y se explica. El límite viene de `GET /config/public`, no del código | MVP |
 | RN-RES-008 una reserva `Held` por función | Volver al mapa y continuar **sustituye** la reserva. Se avisa si ya había otra | MVP |
 | RN-RES-011 butacas contiguas | Recomendación discreta, no bloquea | MVP |
-| RN-RES-012 silla de ruedas | Al elegirla se abre un diálogo con la casilla de declaración. La butaca de acompañante solo se ofrece junto a su espacio; si no, `422 Booking.Seat.CompanionWithoutWheelchair` | MVP |
+| RN-RES-012 silla de ruedas | Al elegirla se abre un diálogo con la casilla de declaración. La butaca de acompañante solo se ofrece junto a su espacio; si no, `422 Booking.Seat.CompanionWithoutWheelchair`. Si el espacio ya está ocupado, se pregunta si acompaña a esa persona | MVP |
 | RN-RES-015 un tipo de boleto por butaca | Paso "Boletos": un selector por butaca. El servidor empieza con `ADULT`, y con `COMPANION` en la de acompañante | MVP |
 | RN-RES-016 clasificación restringida | Casilla obligatoria antes de pagar | MVP |
 | RN-RES-017 menor con adulto | Si hay `CHILD` sin `ADULT` ni `SENIOR`, se avisa en el paso "Boletos" | MVP |
@@ -849,7 +851,7 @@ La carga inicial sale de `GET /check-ins/showtimes`, y `/hubs/backoffice` actual
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Se guarda el layout completo, no celda a celda. **El editor genera el `seatId` de cada butaca nueva** (`crypto.randomUUID()`): así puede emparejar una silla de ruedas con su acompañante antes de guardar, y marcar en el mapa los `seatIds[]` que devuelven los errores. Un layout publicado no se edita: se crea una versión nueva a partir de él.
+**Una sala nueva empieza pegando su plano en texto**, con vista previa; el pincel queda para retocar ([09 §4](09-demo-visual-y-flujo-de-reserva.md#4-una-sala-es-un-texto)). Se guarda el layout completo, no celda a celda. **El editor genera el `seatId` de cada butaca nueva** (`crypto.randomUUID()`): así puede emparejar una silla de ruedas con su acompañante antes de guardar, y marcar en el mapa los `seatIds[]` que devuelven los errores. Un layout publicado no se edita: se crea una versión nueva a partir de él.
 
 ### 4.3 Vacío, carga y error
 
@@ -1059,8 +1061,8 @@ El registro, la contraseña y la verificación del correo ocurren en las página
 | GET · POST | `/cinemas/{cinemaId}/auditoriums` | `listAuditoriums` · `createAuditorium` | Salas con capacidad y estado | S3 |
 | GET · PUT | `/auditoriums/{auditoriumId}` | `getAuditorium` · `updateAuditorium` | Detalle, versiones de layout y mantenimientos | S3 |
 | POST | `/auditoriums/{auditoriumId}/maintenance` | `addMaintenance` | → `201 { id, conflictingShowtimes[] }` | S3 |
-| POST | `/auditoriums/{auditoriumId}/layouts` | `createLayout` | `{ rows, seatsPerRow, aisleAfter[] }` o `{ copyFromLayoutId }` → `201` borrador con la rejilla | S3 |
-| GET | `/layouts/{layoutId}` | `getLayout` | → `{ id, auditoriumId, layoutNumber, status, capacity, columns, rows, version, seats[] }` | S3 |
+| POST | `/auditoriums/{auditoriumId}/layouts` | `createLayout` | `{ plan, numbering, seatStyle, seatSpacing }` o `{ copyFromLayoutId }` → `201` borrador con sus butacas. `422 SeatLayout.InvalidPlan` con `lines[]` | S3 |
+| GET | `/layouts/{layoutId}` | `getLayout` | → `{ id, auditoriumId, layoutNumber, status, capacity, columns, rows, seatStyle, seatSpacing, version, seats[] }` | S3 |
 | PUT `If-Match` | `/layouts/{layoutId}/seats` | `replaceLayoutSeats` | `{ seats: [{ seatId, rowLabel, number, gridX, gridY, seatType, pairedSeatId? }] }` → `204`. Errores con `seatIds[]`, para marcarlos | S3 |
 | POST · DELETE | `/layouts/{layoutId}/publish` · `/layouts/{layoutId}` | `publishLayout` · `deleteLayoutDraft` | → `204`; `422 SeatLayout.WheelchairWithoutCompanion` con `seatIds[]` | S3 |
 | GET | `/cinemas/{cinemaId}/schedule?from=&to=` | `getCinemaSchedule` | Parrilla por sala con limpieza y mantenimientos | S5 |
@@ -1157,18 +1159,18 @@ Tokens en CSS, con el formato de Tailwind 4 🔶:
 @import "tailwindcss";
 
 @theme {
-  --color-brand: oklch(0.45 0.18 265);
-  --color-seat-available: oklch(0.97 0.01 265);
-  --color-seat-selected: oklch(0.42 0.17 265);
-  --color-seat-taken: oklch(0.72 0.01 265);
-  --color-seat-vip: oklch(0.80 0.13 85);
-  --size-seat: 2rem;
+  --color-bg: #0c0b0a;
+  --color-panel: #171513;
+  --color-ink: #f6f2ec;
+  --color-soft: #b4aca2;
+  --color-action: #e3203b;   /* butaca elegida y botón de comprar */
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
 }
 ```
 
 - Componentes de shadcn/ui para el MVP: `button`, `input`, `select`, `dialog`, `form`, `table`, `tabs`, `sonner`, `skeleton` y `badge`. No instales el catálogo entero.
-- Los colores son de ejemplo. Comprueba el contraste con axe al fijar los definitivos.
-- Modo oscuro: después del MVP en `web`. En `door` conviene **desde el principio**, porque se usa en vestíbulos con poca luz.
+- Comprueba el contraste con axe en cada pantalla nueva.
+- **`web` y `door` son oscuras desde el principio, con un solo tema.** El backoffice puede ser claro. Los colores definitivos de la compra y los de cada sala están en [09 §3](09-demo-visual-y-flujo-de-reserva.md#3-lenguaje-visual).
 - **Mantine** 📦 9.9.1 es la alternativa razonable para el backoffice si prefieres no montar tablas y fechas a mano. Elige una sola librería para todo; no mezcles.
 
 ### 6.3 Accesibilidad: WCAG 2.2 AA

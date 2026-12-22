@@ -398,7 +398,7 @@ flowchart LR
 | `SeatType` | Enum / catálogo | `Standard`, `Preferred`, `Vip`/`Recliner`, `LoveSeat` (doble), `WheelchairSpace`, `Companion`, `Motion` (4DX/D-BOX), `Blocked` |
 | `ProjectionFormat` | Enum / catálogo | `2D`, `3D`, `IMAX`, `IMAX3D`, `4DX`, `4DX3D`, `ScreenX`, `DolbyCinema` |
 
-**Invariantes:** RN-VEN-001 … RN-VEN-016.
+**Invariantes:** RN-VEN-001 … RN-VEN-017.
 
 ### 5.3 Showtimes (Programación)
 
@@ -714,6 +714,7 @@ stateDiagram-v2
 | RN-VEN-014 | Una sala solo puede darse de baja (`Inactive`) si no tiene funciones futuras publicadas. | Evita funciones en salas inexistentes. | MVP | ServicioDominio |
 | RN-VEN-015 | El gerente puede bloquear butacas concretas de forma permanente en el layout (avería) o puntual en una función (house seats, prensa). | Operación diaria. | MVP (puntual) / F2 (permanente con versión) | Bookings (puntual) / Cinemas (permanente) |
 | RN-VEN-016 | La capacidad de la sala es el número de butacas vendibles, contando los espacios para silla de ruedas como plazas. | Base del % de ocupación y del aforo legal. | MVP | Derivado |
+| RN-VEN-017 | El número de una butaca sale de su **columna**, desde la izquierda o desde la derecha según la sala. Un pasillo (columna vacía en todas las filas) no gasta número; un hueco suelto, sí. Se pueden saltar letras de fila, como I y O. | El rótulo del boleto debe coincidir con el de la sala, que muchas veces tiene filas incompletas ([09 §4](09-demo-visual-y-flujo-de-reserva.md#4-una-sala-es-un-texto)). | MVP | Agregado:SeatLayout |
 
 ### 7.3 Programación de funciones (RN-SHW)
 
@@ -786,7 +787,7 @@ stateDiagram-v2
 | RN-RES-009 | Límite de reservas `Held` simultáneas por cliente, IP o dispositivo en todo el sistema: `{MaxConcurrentHoldsPerCustomer}` (por defecto 3), con límite de peticiones. | Mitigación de bots. | F2 | Política + infraestructura |
 | RN-RES-010 | **Regla de butaca huérfana** (configurable, `{PreventOrphanSeats}`): una selección no puede dejar una butaca libre aislada entre la selección y otra butaca ocupada o el borde de la fila o pasillo, salvo que no exista alternativa contigua. | Maximiza la ocupación vendible. | F2 | SeatSelectionPolicy |
 | RN-RES-011 | Butacas de una misma reserva: se recomiendan contiguas, pero no se obliga. | Libertad del cliente. | MVP | UI |
-| RN-RES-012 | Un `WheelchairSpace` solo se asigna si el cliente declara que lo necesita (casilla obligatoria) y se le asigna el tipo de boleto correspondiente. La `Companion` emparejada solo se vende junto con su espacio o a otra persona acompañante. | Garantiza la disponibilidad para quien la necesita. | MVP | SeatSelectionPolicy |
+| RN-RES-012 | Un `WheelchairSpace` solo se asigna si el cliente declara que lo necesita (casilla obligatoria) y se le asigna el tipo de boleto correspondiente. La `Companion` emparejada solo se vende junto con su espacio. Si ese espacio **ya está ocupado**, se vende a quien declare que acompaña a esa persona. Una `Companion` sin pareja se vende como una butaca normal. | Garantiza la disponibilidad para quien la necesita. | MVP | SeatSelectionPolicy |
 | RN-RES-013 | Liberación de plazas accesibles: si `{ReleaseAccessibleSeatsMinutesBefore}` > 0, los espacios y acompañantes no vendidos se liberan para la venta general esos minutos antes del inicio. | Equilibrio entre ocupación y accesibilidad (política del exhibidor). | F2 | Política |
 | RN-RES-014 | Las `LoveSeat` emparejadas se bloquean y venden juntas (dos líneas). | Integridad física de la butaca doble. | F2 | SeatSelectionPolicy |
 | RN-RES-015 | Cada línea de la reserva tiene **exactamente un** tipo de boleto elegible (RN-PRC-008, RN-PRC-009). El número de líneas coincide con el de butacas. | Una persona por butaca. | MVP | Agregado:Booking |
@@ -1785,7 +1786,7 @@ Ejemplo de datos de referencia (`classification_catalog`):
 | HU-08 Check-in | RN-TKT-003…009 |
 | HU-09 Cancelación por el cliente | RN-RES-023, RN-RES-024, RN-PAY-011, RN-PAY-014…017 |
 | HU-10 Alta de película | RN-MOV-001…015 |
-| HU-11 Sala y layout | RN-VEN-004…012, RN-VEN-016 |
+| HU-11 Sala y layout | RN-VEN-004…012, RN-VEN-016, 017 |
 | HU-12 Programación | RN-SHW-001…017, RN-SHW-023 |
 | HU-13 Cancelar función | RN-SHW-019…021, RN-RES-025, RN-PAY-013, RN-NOT-003 |
 | HU-14 Tarifario | RN-PRC-004, RN-PRC-005, RN-PRC-019 |

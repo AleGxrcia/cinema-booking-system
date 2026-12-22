@@ -1,6 +1,6 @@
 # Plan maestro · Cinema Booking System
 
-> **Empieza aquí.** Este documento resume ocho análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-22. El código analizado es el del commit `2b66f77`.
+> **Empieza aquí.** Este documento resume nueve análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-22. El código analizado es el del commit `2b66f77`.
 > Cada tema enlaza con su documento. No hace falta leerlos enteros antes de empezar: se consultan cuando toque.
 
 ## Índice
@@ -239,8 +239,9 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 | [06 · Herramientas, DevOps y seguridad](analisis/06-herramientas-devops-calidad-seguridad.md) | Configures CI, despliegue, seguridad o pruebas |
 | [07 · RRHH y nómina](analisis/07-rrhh-y-nomina.md) | Empieces el cuadrante de personal. Antes no hace falta |
 | [08 · República Dominicana y ERP](analisis/08-republica-dominicana-y-erp.md) | Toques impuestos, factura electrónica, pagos reales o archivos TXT |
+| [09 · Demo visual y flujo de reserva](analisis/09-demo-visual-y-flujo-de-reserva.md) | Quieras ver cómo queda la compra, pasar una sala a datos o seguir una reserva de punta a punta. La demo se abre con doble clic: [`docs/demo/reserva-de-butacas.html`](demo/reserva-de-butacas.html) |
 
-**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05; en personal y nómina, 07; en datos del país y factura electrónica, 08. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
+**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05; en personal y nómina, 07; en datos del país y factura electrónica, 08; en aspecto visual y planos de sala, 09. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
 
 ## 12. Qué está comprobado y qué no
 
@@ -255,6 +256,7 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 - El prototipo del mapa de butacas en React: 12 pruebas, sin fallos de accesibilidad en una sala pequeña.
 - La política de seguridad del navegador, con el servidor web Caddy.
 - Las piezas difíciles del cuadrante, en un laboratorio aparte: 53 pruebas de cálculo y concurrencia, 61 sobre las tablas y 6 de edición en vivo.
+- La demo visual de la reserva, en Chromium, y el lector de planos en .NET: dan las mismas cuatro salas.
 - El cálculo de horas con la ley dominicana, la numeración de facturas sin huecos con 20 conexiones a la vez y la firma del XML.
 
 **Sin comprobar:**

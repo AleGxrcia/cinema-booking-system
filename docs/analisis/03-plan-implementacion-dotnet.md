@@ -616,6 +616,8 @@ CREATE TABLE cinemas.seat_layouts (
     id uuid PRIMARY KEY, auditorium_id uuid NOT NULL REFERENCES cinemas.auditoriums,
     version int NOT NULL, status text NOT NULL CHECK (status IN ('Draft','Published','Retired')),
     capacity int NOT NULL DEFAULT 0, published_at timestamptz,
+    seat_style text NOT NULL DEFAULT 'Rocker' CHECK (seat_style IN ('Rocker','Recliner')),   -- qué butaca se dibuja
+    seat_spacing text NOT NULL DEFAULT 'Even' CHECK (seat_spacing IN ('Even','Pairs')),      -- solo visual (09 §4.1)
     UNIQUE (auditorium_id, version)
 );
 CREATE UNIQUE INDEX ux_layouts_one_draft ON cinemas.seat_layouts (auditorium_id) WHERE status = 'Draft';
@@ -654,9 +656,9 @@ CREATE TABLE cinemas.seats (
 | `POST /admin/auditoriums/{auditoriumId}/maintenance` | `{fromLocal, toLocal, reason}` → `201 {id, conflictingShowtimes[]}` | |
 | `DELETE /admin/auditoriums/{auditoriumId}/maintenance/{maintenanceId}` | → `204` | |
 | `POST /admin/auditoriums/{auditoriumId}/decommission` · `/reactivate` | → `204` | `409 Auditorium.HasFutureShowtimes` |
-| `POST /admin/auditoriums/{auditoriumId}/layouts` | `{copyFromLayoutId?}` o `{rows, seatsPerRow, aisleAfter[]}` → `201` borrador con la rejilla generada | `409 SeatLayout.DraftExists` |
-| `GET /admin/layouts/{layoutId}` | → `{id, auditoriumId, layoutNumber, status, capacity, columns, rows, version, seats[]}` | |
-| `PUT /admin/layouts/{layoutId}/seats` | `{seats:[{seatId, rowLabel, number, gridX, gridY, seatType, pairedSeatId?}]}` → `204` (reemplaza). El `seatId` lo genera el editor | `409 SeatLayout.NotDraft`, `422 SeatLayout.DuplicateSeat` con `seatIds[]` |
+| `POST /admin/auditoriums/{auditoriumId}/layouts` | `{copyFromLayoutId}` o `{plan, numbering, seatStyle, seatSpacing}` → `201` borrador con sus butacas. `plan` es el texto de [09 §4](09-demo-visual-y-flujo-de-reserva.md#4-una-sala-es-un-texto) | `409 SeatLayout.DraftExists`, `422 SeatLayout.InvalidPlan` con `lines[]` |
+| `GET /admin/layouts/{layoutId}` | → `{id, auditoriumId, layoutNumber, status, capacity, columns, rows, seatStyle, seatSpacing, version, seats[]}` | |
+| `PUT /admin/layouts/{layoutId}/seats` | `{seatStyle, seatSpacing, seats:[{seatId, rowLabel, number, gridX, gridY, seatType, pairedSeatId?}]}` → `204` (reemplaza). El `seatId` lo genera el editor | `409 SeatLayout.NotDraft`, `422 SeatLayout.DuplicateSeat` con `seatIds[]` |
 | `POST /admin/layouts/{layoutId}/publish` | → `204`; retira la versión anterior si ninguna función futura la usa | `422 SeatLayout.Empty`, `422 SeatLayout.WheelchairWithoutCompanion` con `seatIds[]` |
 | `DELETE /admin/layouts/{layoutId}` | → `204` | `409 SeatLayout.NotDraft` |
 
@@ -871,7 +873,8 @@ CREATE TABLE bookings.showtime_snapshots (
     sales_frozen_until_utc timestamptz,
     inventory_version bigint NOT NULL DEFAULT 0                            -- +1 en cada cambio de butacas; va en el mapa y en SeatsChanged
 );
-CREATE TABLE bookings.layout_snapshots (layout_id uuid PRIMARY KEY, capacity int NOT NULL, seats jsonb NOT NULL);
+CREATE TABLE bookings.layout_snapshots (layout_id uuid PRIMARY KEY, capacity int NOT NULL,
+    seat_style text NOT NULL, seat_spacing text NOT NULL, seats jsonb NOT NULL);
 
 CREATE TABLE bookings.bookings (
     id uuid PRIMARY KEY, code char(8) UNIQUE,                              -- se asigna al confirmar
@@ -1028,7 +1031,7 @@ Una sola cabecera, **`X-Booking-Token`**, con un token que firma el servidor. Ti
 
 | Método y ruta | Acceso | Cuerpo → respuesta | Errores propios |
 |---|---|---|---|
-| `GET /showtimes/{showtimeId}/seat-map` | Anónimo | → `{showtimeId, layoutId, version, salesStatus, columns, rows, seats:[{seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId?}]}`. `status` ∈ `Available`, `Taken`. Lleva `ETag` y `Cache-Control: no-cache`: el sondeo cada 15 s casi siempre recibe un `304` | |
+| `GET /showtimes/{showtimeId}/seat-map` | Anónimo | → `{showtimeId, layoutId, version, salesStatus, columns, rows, seatStyle, seatSpacing, seats:[{seatId, label, rowLabel, number, gridX, gridY, seatType, status, pairedSeatId?}]}`. `status` ∈ `Available`, `Taken`. Lleva `ETag` y `Cache-Control: no-cache`: el sondeo cada 15 s casi siempre recibe un `304` | |
 | `POST /bookings` **Idem.** | Anónimo o autenticado | `{showtimeId, seatIds[], accessibilityDeclared?}` → `201 {booking, bookingToken?}`. `bookingToken`, solo para invitados | `409 Booking.Seat.AlreadyTaken` con `takenSeatIds[]`, `409 Showtime.SalesClosed`, `422 Booking.TooManySeats`, `422 Booking.Seat.AccessibleRequiresDeclaration`, `422 Booking.Seat.CompanionWithoutWheelchair`, `422 Booking.Seat.Unknown` |
 | `GET /bookings/{bookingId}` | Titular | → `Booking`. Es la ruta que se consulta al volver de la pasarela | |
 | `PUT /bookings/{bookingId}/ticket-types` | Titular | `{lines:[{seatId, ticketTypeCode}]}` → `200 Booking` con el precio nuevo | `409 Booking.HoldExpired`, `409 Booking.InvalidState`, `422 Pricing.TicketType.NotEligibleForClassification`, `422 Booking.MinorRequiresAdult` |
@@ -1447,7 +1450,7 @@ Es la lista cerrada que consumen el frontend (`05`) y la versión Java (`04`). U
 |---|---|---|---|---|---|---|
 | Común | `Common.Validation`, `Idempotency.KeyMissing` | `Common.Forbidden`, `Common.CinemaOutOfScope` | `<Recurso>.NotFound` | `Common.ConcurrencyConflict`, `Idempotency.InProgress` | `Idempotency.KeyReused` | |
 | Movies | | | `Movie.NotFound`, `Genre.NotFound` | `Movie.Duplicate`, `Movie.InvalidTransition`, `Movie.Delete.NotDraft`, `Movie.Delete.AlreadyScheduled`, `Movie.Archive.HasFutureSales`, `Genre.Duplicate` | `Movie.Publish.Incomplete`, `Movie.Genre.Inactive` | |
-| Cinemas | | | `Cinema.NotFound`, `Auditorium.NotFound`, `SeatLayout.NotFound` | `Cinema.Duplicate`, `Cinema.HasShowtimes`, `Cinema.HasFutureShowtimes`, `Auditorium.Duplicate`, `Auditorium.HasFutureShowtimes`, `SeatLayout.DraftExists`, `SeatLayout.NotDraft` | `Cinema.InvalidTimeZone`, `SeatLayout.DuplicateSeat`, `SeatLayout.Empty`, `SeatLayout.WheelchairWithoutCompanion` | |
+| Cinemas | | | `Cinema.NotFound`, `Auditorium.NotFound`, `SeatLayout.NotFound` | `Cinema.Duplicate`, `Cinema.HasShowtimes`, `Cinema.HasFutureShowtimes`, `Auditorium.Duplicate`, `Auditorium.HasFutureShowtimes`, `SeatLayout.DraftExists`, `SeatLayout.NotDraft` | `Cinema.InvalidTimeZone`, `SeatLayout.InvalidPlan`, `SeatLayout.DuplicateSeat`, `SeatLayout.Empty`, `SeatLayout.WheelchairWithoutCompanion` | |
 | Showtimes | | `Showtime.Cancel.RequiresManager` | `Showtime.NotFound` | `Showtime.Overlap`, `Showtime.HasSales`, `Showtime.NotDraft`, `Showtime.SalesClosed`, `Showtime.Cancel.AlreadyFinished` | `Showtime.MovieNotPublished`, `Showtime.FormatNotSupported`, `Showtime.BeforeRelease`, `Showtime.AuditoriumUnavailable`, `Showtime.OutsideOperatingHours`, `Showtime.TooSoon`, `Showtime.InvalidStartTime`, `Showtime.InvalidLocalTime`, `Showtime.NoApplicablePrice`, `Showtime.NoPublishedLayout`, `Showtime.Cancel.ReasonRequired` | |
 | Pricing | | | `PriceList.NotFound`, `TicketType.NotFound` | `PriceList.NotDraft`, `PriceList.PeriodOverlap`, `TicketType.AdultRequired` | `PriceList.AmbiguousRules`, `PriceList.MissingAdultPrice`, `DayPart.Overlap`, `Pricing.NoPrice`, `Pricing.TicketType.NotEligibleForClassification` | |
 | Bookings | | `Booking.CancellationLinkRequired` | `Booking.NotFound` | `Booking.Seat.AlreadyTaken`, `Booking.HoldExpired`, `Booking.InvalidState`, `Booking.PaymentInProgress`, `Booking.Cancellation.TicketsUsed`, `Inventory.Seat.NotAvailable` | `Booking.TooManySeats`, `Booking.Seat.Unknown`, `Booking.Seat.AccessibleRequiresDeclaration`, `Booking.Seat.CompanionWithoutWheelchair`, `Booking.MinorRequiresAdult`, `Booking.AgeNoticeRequired`, `Booking.TermsRequired`, `Booking.PaymentAttemptsExhausted`, `Booking.Cancellation.DeadlinePassed`, `Booking.Cancellation.Disabled` | |
@@ -1889,7 +1892,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | CIN-01 | Complejos con zona, moneda, horario y parámetros | Must | M | 12 | S2 | STB-11, USR-03 | RN-VEN-001…003 |
 | CIN-02 | Salas, formatos y mantenimiento | Must | M | 10 | S3 | CIN-01 | RN-VEN-004, 005, 013, 014 |
 | CIN-03 | Layouts versionados con sus validaciones | Must | L | 14 | S3 | CIN-02 | RN-VEN-006…008, 010, 011, 016, HU-11 |
-| CIN-04 | Generador de rejilla y edición de butacas | Must | M | 8 | S3 | CIN-03 | HU-11 |
+| CIN-04 | Plano en texto (`SeatPlan`, 09 §4.2) y edición de butacas | Must | M | 8 | S3 | CIN-03 | HU-11, RN-VEN-017 |
 | CIN-05 | `ICinemasApi` con caché de layouts | Must | S | 4 | S4 | CIN-03 | ADR-009 |
 
 ### EP-04 Showtimes — 70 h
