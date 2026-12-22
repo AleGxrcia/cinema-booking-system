@@ -175,6 +175,7 @@ La pregunta útil no es qué herramienta usar, sino **qué señal obliga a añad
 | Si el cine está en… | Candidatas ⚠️ | Notas |
 |---|---|---|
 | **Portafolio, sin cobrar de verdad** | **Stripe en modo test** (`Stripe.net` 53.3.0 📦) | La mejor documentación y CLI para reenviar *webhooks* a `localhost`. Funciona en modo test aunque tu país no admita cuentas reales; confírmalo al registrarte |
+| ✅ **República Dominicana** (decidido) | **AZUL**; CardNET, sin comprobar | AZUL tiene página de pago y documentación pública. No encontré que Stripe admita comercios de RD. Detalle en [08 §3](08-republica-dominicana-y-erp.md#3-pasarela-de-pago) |
 | **Colombia** | **Wompi**, Mercado Pago, PayU | Exige PSE y Nequi, no solo tarjeta |
 | **México** | **Mercado Pago**, Stripe, Conekta | OXXO implica pago diferido: **incompatible con un bloqueo de 8 min**. Desactívalo en el MVP |
 | **Argentina · Chile · Perú** | Mercado Pago · Transbank · Culqi o Niubiz | |
@@ -183,7 +184,7 @@ La pregunta útil no es qué herramienta usar, sino **qué señal obliga a añad
 
 **Cómo elegir en una tarde:** ¿tiene checkout alojado?, ¿firma los *webhooks*?, ¿permite consultar el estado de un pago por tu referencia?, ¿admite reembolso parcial por API?, ¿tiene *sandbox* sin contrato? Si falla cualquiera de las cinco, descártala: las reglas RN-PAY-005/006/019 dependen de ellas.
 
-**Orden de trabajo:** `FakePaymentGateway` con modos `aprobar`, `rechazar`, `tardar` y `duplicar webhook` (H5) → Stripe test (H7) → proveedor local cuando se responda Q-03.
+**Orden de trabajo:** `FakePaymentGateway` con modos `aprobar`, `rechazar`, `tardar` y `duplicar webhook` (H5) → Stripe test (H7) → AZUL, si el cine va a cobrar de verdad.
 
 ### 2.5 Notificaciones, boleto y archivos
 
@@ -1259,7 +1260,7 @@ Con **checkout alojado por redirección** corresponde normalmente el **SAQ A**, 
 
 ### 6.8 Datos personales
 
-Aplica según el país (Q-01): Ley 1581 y *habeas data* en Colombia, LFPDPPP en México, RGPD y LOPDGDD en España ⚠️. Si el cine es real, **que lo revise un abogado**; esto es solo la parte técnica.
+En República Dominicana aplica la **Ley 172-13** ⚠️. Si el cine es real, **que lo revise un abogado**; esto es solo la parte técnica.
 
 | Obligación | Cómo se cumple | Cuándo |
 |---|---|---|

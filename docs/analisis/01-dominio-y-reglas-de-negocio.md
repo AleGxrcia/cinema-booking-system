@@ -59,7 +59,7 @@
    - El pago es idempotente.
    - Cada QR se valida una sola vez.
 9. **MVP recomendado:** un país y una moneda, varios complejos, venta online con tarjeta (pago síncrono), cliente invitado o registrado, validación en puerta y cancelación de funciones por el cine con reembolso automático. La venta en taquilla, la reprogramación asistida, los reportes para distribuidoras, las promociones, la fidelización y la dulcería quedan para F2 y F3.
-10. Hay **preguntas abiertas que bloquean decisiones**: país, moneda, impuestos, pasarela de pago local, facturación electrónica y política de reembolsos. Están en la sección 15. Este documento usa valores por defecto razonables y configurables.
+10. **El país ya está decidido: República Dominicana**, en pesos (DOP) y con factura electrónica obligatoria ([08](08-republica-dominicana-y-erp.md)). Quedan preguntas abiertas en la sección 15, como el ITBIS de la entrada o la política de reembolsos. Mientras tanto se usan valores por defecto configurables.
 
 ---
 
@@ -391,7 +391,7 @@ flowchart LR
 
 | Elemento | Tipo | Atributos / responsabilidades |
 |---|---|---|
-| `Cinema` | Agregado raíz | `Name`, `Code` (corto, único), `Address`, `City`, `CountryCode`, `TimeZoneId` (IANA, p. ej. `America/Bogota`), `OperatingHours` (por día de la semana: apertura y cierre, puede cruzar la medianoche), `Status` (`Active`, `TemporarilyClosed`, `Closed`), `Contact` |
+| `Cinema` | Agregado raíz | `Name`, `Code` (corto, único), `Address`, `City`, `CountryCode`, `TimeZoneId` (IANA, p. ej. `America/Santo_Domingo`), `OperatingHours` (por día de la semana: apertura y cierre, puede cruzar la medianoche), `Status` (`Active`, `TemporarilyClosed`, `Closed`), `Contact` |
 | `Auditorium` | Agregado raíz (separado de `Cinema` por tamaño y por frecuencia de cambio) | `CinemaId`, `Name`/`Number`, `AuditoriumType`, `SupportedFormats: ProjectionFormat[]`, `SoundSystem?`, `Status` (`Active`, `UnderMaintenance`, `Inactive`), `MaintenanceWindows[]`, `CurrentLayoutVersionId` |
 | `SeatLayout` | Agregado raíz versionado (o entidad de `Auditorium` con versiones inmutables) | `AuditoriumId`, `Version`, `Status` (`Draft`, `Published`, `Retired`), `Rows[]`, `Seats[]`, `Zones[]`, `Capacity` (derivada), `ScreenPosition` |
 | `Seat` | Entidad dentro de `SeatLayout` | `SeatId` (estable entre versiones si la butaca física no cambia), `RowLabel` ("A"…"Z", "AA"), `Number`, `Label` ("F-12"), `GridPosition (x, y)`, `SeatType`, `ZoneId?`, `IsSellable`, `PairedSeatId?` (butaca doble o acompañante), `AccessibilityFlags` |
@@ -750,7 +750,7 @@ stateDiagram-v2
 
 | ID | Regla | Justificación de negocio | Prioridad | Dónde vive |
 |---|---|---|---|---|
-| RN-PRC-001 | Todo importe es `Money` (decimal + ISO 4217). Nunca se usa `float`. Se redondea a la unidad menor de la moneda con `{RoundingMode}` (por defecto *half-up*). Las monedas sin decimales (COP, CLP) pueden redondearse a la unidad o a la centena según `{RoundingIncrement}`. | Exactitud contable. | MVP | VO Money |
+| RN-PRC-001 | Todo importe es `Money` (decimal + ISO 4217). Nunca se usa `float`. Se redondea a la unidad menor de la moneda con `{RoundingMode}` (por defecto *half-up*). El precio puede redondearse a un incremento mayor, como el peso entero, según `{RoundingIncrement}`. | Exactitud contable. | MVP | VO Money |
 | RN-PRC-002 | Un complejo tiene una sola moneda. Una reserva no mezcla monedas. | Simplicidad y cumplimiento. | MVP | Agregado:PriceList / Booking |
 | RN-PRC-003 | El precio base de un boleto depende de: complejo, formato de proyección, tipo de sala, tipo de butaca, tipo de boleto, día de la semana, franja horaria (según la hora **local** de `StartsAt`), festivos y canal. | Así fijan precios las cadenas. | MVP (formato, butaca, boleto, día, franja) / F2 (festivos, canal) | PriceRule + PricingEngine |
 | RN-PRC-004 | Gana la regla **más específica**. A igual especificidad, gana la de mayor `Priority`. Dos reglas con la misma especificidad y prioridad que coinciden son un error de configuración y se detectan al publicar el tarifario. | Determinismo. | MVP | PricingEngine + validación de PriceList |
@@ -862,7 +862,7 @@ stateDiagram-v2
 | RN-USR-006 | Los roles operativos (`BoxOfficeClerk`, `Usher`, `CinemaManager`, `Scheduler`) tienen **alcance por complejo**: solo actúan sobre los complejos asignados. `Admin` es global. | Mínimo privilegio en multi-complejo. | MVP | Users + autorización en cada módulo |
 | RN-USR-007 | Matriz mínima de permisos: catálogo = `ContentManager`; salas y layouts = `CinemaManager` (su complejo) o `Admin`; programar y publicar funciones = `Scheduler` o `CinemaManager`; cancelar funciones = `CinemaManager`; tarifas = `PricingManager` o `Admin`; check-in = `Usher` o `CinemaManager`; reembolsos manuales = `SupportAgent` o `Finance`. | Control interno. | MVP | Políticas de autorización |
 | RN-USR-008 | Toda acción administrativa queda auditada: quién, cuándo, qué, antes y después, y desde dónde. | Trazabilidad y disputas. | MVP | Shared (auditoría) |
-| RN-USR-009 | Se registra el consentimiento de términos y de tratamiento de datos (con la versión del texto) en cada compra o registro. El consentimiento de marketing es opcional e independiente. | Normativa de protección de datos (GDPR, LFPDPPP, Ley 1581 de Colombia, etc.). | MVP | Users / Bookings |
+| RN-USR-009 | Se registra el consentimiento de términos y de tratamiento de datos (con la versión del texto) en cada compra o registro. El consentimiento de marketing es opcional e independiente. | Normativa de protección de datos: en República Dominicana, la Ley 172-13. | MVP | Users / Bookings |
 | RN-USR-010 | Derecho de supresión: al borrar una cuenta se **anonimizan** sus datos personales, pero las reservas, los importes y los boletos se conservan para la contabilidad y los reportes (retención legal `{DataRetentionYears}`). | Cumplimiento del derecho de supresión y de la obligación contable. | F2 | Users + evento `CustomerErased` |
 | RN-USR-011 | La fecha de nacimiento es opcional. Si existe, se usa para sugerir tipos de boleto, pero **no** sustituye la verificación en puerta. | Privacidad y experiencia de uso. | F2 | Users |
 | RN-USR-012 | Bloqueo de la cuenta tras `{MaxFailedLogins}` intentos fallidos, autenticación de dos factores obligatoria para los roles administrativos y sesiones de personal con caducidad corta. | Seguridad. | MVP (2FA en F2) | Users / IdP |
@@ -917,7 +917,7 @@ stateDiagram-v2
 - Se usa `Money` (decimal + moneda). Las operaciones con monedas distintas lanzan un error de dominio.
 - Se redondea **por línea** y luego se suma, para que el total cuadre con la suma de los boletos impresos.
 - Los impuestos se calculan con `TaxPolicy` versionada. El desglose se guarda en la reserva, que no se recalcula después.
-- La facturación electrónica (CFDI en México, DIAN en Colombia, VeriFactu/TicketBAI en España, etc.) es un **requisito legal dependiente del país**. Se trata como integración en F2 o F3 (ver preguntas abiertas).
+- La facturación electrónica es un **requisito legal**. En República Dominicana es el e-CF de la DGII (Ley 32-23), y va en F2: hace falta antes de vender de verdad ([08 §4](08-republica-dominicana-y-erp.md#4-factura-electrónica-e-cf)).
 
 ### 8.3 Concurrencia y consistencia
 
@@ -944,7 +944,7 @@ stateDiagram-v2
 
 ### 8.6 Localización
 
-- La interfaz está en español por defecto (`{DefaultLocale}` = `es-CO`/`es-MX`/`es-ES` según el país) y preparada para i18n.
+- La interfaz está en español por defecto (`{DefaultLocale}` = `es-DO`) y preparada para i18n.
 - Los mensajes de error de dominio llevan un **código estable** (p. ej. `Booking.Seat.AlreadyTaken`). La traducción se hace en la capa de presentación.
 
 ---
@@ -966,7 +966,7 @@ stateDiagram-v2
 | E-11 | Se corrige la duración de una película (de 120 a 150 min) con funciones ya programadas | Solapes nuevos | Se recalculan `EndsAt`/`OccupiedUntil`, se detectan los conflictos y se avisa al programador. No se mueve nada automáticamente. Las funciones con conflicto quedan señaladas hasta que se resuelvan. | RN-MOV-015 |
 | E-12 | Función a las 00:30 del sábado | Aparece en el día equivocado | `BusinessDate` = viernes. Aparece en la cartelera del viernes como trasnoche y en el reporte del viernes. | RN-SHW-011 |
 | E-13 | Cambio de horario de verano (España, último domingo de octubre: 03:00 → 02:00) | Hora ambigua o inexistente | Se rechaza la hora inexistente y la ambigua exige elegir el desfase. Las duraciones se calculan en UTC. | 8.1 |
-| E-14 | El cliente está en otra zona horaria que el complejo | Llega tarde | Todas las horas se muestran en la hora local del complejo con la zona explícita ("19:30 hora de Bogotá"). | RN-USR-014 |
+| E-14 | El cliente está en otra zona horaria que el complejo | Llega tarde | Todas las horas se muestran en la hora local del complejo con la zona explícita ("19:30 hora de Santo Domingo"). | RN-USR-014 |
 | E-15 | Se publica un tarifario nuevo mientras un cliente tiene butacas bloqueadas | Cambio de precio a mitad de compra | Se respeta el `PriceQuote` congelado hasta que vence el bloqueo. | RN-PRC-006 |
 | E-16 | Un adolescente compra un boleto `CHILD` para una película B15 o "+16 restringida" | Incumplimiento legal | `CHILD` no es elegible (RN-PRC-009). Si compra `ADULT`, el acomodador ve el aviso de verificación de edad y puede denegar el acceso. Es una cancelación sin reembolso por incumplimiento de las condiciones aceptadas (RN-RES-016), salvo política distinta. | RN-PRC-009, RN-RES-016, RN-TKT-007 |
 | E-17 | Una captura del QR se comparte y la usan dos personas | Fraude | La primera validación gana y la segunda recibe "YA UTILIZADO" con la hora y la puerta. | RN-TKT-003 |
@@ -988,7 +988,7 @@ stateDiagram-v2
 
 ## 10. Historias de usuario y criterios de aceptación (Gherkin)
 
-> Gherkin en español (`# language: es`). Los datos de ejemplo suponen `{HoldTtlMinutes}` = 8, `{MaxTicketsPerBooking}` = 10, `{OnlineSalesCloseOffsetMinutes}` = 10, `{CustomerCancellationDeadlineMinutes}` = 120, `{CheckInOpensMinutesBefore}` = 60 y `{CheckInClosesMinutesAfter}` = 30, y un complejo "Cine Centro" en `America/Bogota`.
+> Gherkin en español (`# language: es`). Los datos de ejemplo suponen `{HoldTtlMinutes}` = 8, `{MaxTicketsPerBooking}` = 10, `{OnlineSalesCloseOffsetMinutes}` = 10, `{CustomerCancellationDeadlineMinutes}` = 120, `{CheckInOpensMinutesBefore}` = 60 y `{CheckInClosesMinutesAfter}` = 30, y un complejo "Cine Centro" en `America/Santo_Domingo`.
 
 ### 10.1 Flujo del cliente
 
@@ -1000,7 +1000,7 @@ stateDiagram-v2
 Característica: Cartelera por complejo y fecha
 
   Antecedentes:
-    Dado el complejo "Cine Centro" con zona horaria "America/Bogota"
+    Dado el complejo "Cine Centro" con zona horaria "America/Santo_Domingo"
     Y la película publicada "Duna: Parte Tres" con funciones hoy a las 16:00 y 19:30
     Y la película en borrador "Proyecto X" con una función en borrador hoy a las 18:00
     Y la película archivada "Clásico 1999"
@@ -1127,24 +1127,24 @@ Característica: Tipos de boleto y cotización
   Antecedentes:
     Dado un tarifario vigente para "Cine Centro" con:
       | formato | tipo butaca | tipo boleto | día       | franja | precio |
-      | 2D      | Standard    | ADULT       | cualquier | noche  | 18000  |
-      | 2D      | Standard    | CHILD       | cualquier | noche  | 14000  |
-      | 2D      | Standard    | ADULT       | miércoles | noche  | 12000  |
-    Y un cargo por servicio online de 1500 por boleto
-    Y precios con impuestos incluidos en "COP"
+      | 2D      | Standard    | ADULT       | cualquier | noche  | 180  |
+      | 2D      | Standard    | CHILD       | cualquier | noche  | 140  |
+      | 2D      | Standard    | ADULT       | miércoles | noche  | 120  |
+    Y un cargo por servicio online de 15 por boleto
+    Y precios con impuestos incluidos en "DOP"
     Y una reserva "Held" con 2 butacas estándar para una función 2D el martes a las 19:30
 
   Escenario: Cotización con tipos de boleto mixtos
     Cuando asigno "ADULT" a una butaca y "CHILD" a la otra
-    Entonces el subtotal es 32000 COP
-    Y el cargo por servicio es 3000 COP
-    Y el total es 35000 COP
+    Entonces el subtotal es 320 DOP
+    Y el cargo por servicio es 30 DOP
+    Y el total es 350 DOP
     Y el precio queda congelado hasta que venza el bloqueo
 
   Escenario: Día de descuento
     Dado que la función es el miércoles a las 19:30
     Cuando asigno "ADULT" a ambas butacas
-    Entonces el subtotal es 24000 COP
+    Entonces el subtotal es 240 DOP
 
   Escenario: Tipo de boleto no elegible por clasificación
     Dado que la película tiene clasificación restringida con edad mínima 18
@@ -1152,10 +1152,10 @@ Característica: Tipos de boleto y cotización
     Entonces recibo el error "Pricing.TicketType.NotEligibleForClassification"
 
   Escenario: El precio congelado se respeta aunque cambie el tarifario
-    Dado que mi reserva tiene una cotización de 35000 COP
-    Y se publica un tarifario nuevo con ADULT a 20000 COP
+    Dado que mi reserva tiene una cotización de 350 DOP
+    Y se publica un tarifario nuevo con ADULT a 200 DOP
     Cuando inicio el pago antes de que venza el bloqueo
-    Entonces el importe a pagar es 35000 COP
+    Entonces el importe a pagar es 350 DOP
 ```
 
 #### HU-06 · Pagar
@@ -1164,13 +1164,13 @@ Característica: Tipos de boleto y cotización
 Característica: Pago de la reserva
 
   Antecedentes:
-    Dado una reserva "Held" con total 35000 COP y bloqueo vigente por 3 minutos más
+    Dado una reserva "Held" con total 350 DOP y bloqueo vigente por 3 minutos más
 
   Escenario: Pago exitoso
     Cuando inicio el pago con tarjeta
     Entonces la reserva pasa a "PaymentPending"
     Y el bloqueo se extiende hasta al menos 10 minutos desde ahora
-    Cuando la pasarela notifica "aprobado" por 35000 COP
+    Cuando la pasarela notifica "aprobado" por 350 DOP
     Entonces la reserva pasa a "Confirmed"
     Y las butacas pasan a "vendida"
     Y se emiten 2 boletos con QR único
@@ -1194,12 +1194,12 @@ Característica: Pago de la reserva
     Dado que el bloqueo venció y otro cliente compró una de mis butacas
     Cuando la pasarela notifica "aprobado"
     Entonces la reserva pasa a "ConfirmationFailed"
-    Y se solicita automáticamente un reembolso de 35000 COP
+    Y se solicita automáticamente un reembolso de 350 DOP
     Y recibo un correo explicando lo ocurrido
 
   Escenario: El importe no puede alterarse desde el cliente
-    Cuando envío una orden de pago indicando un importe de 1000 COP
-    Entonces el pago se crea por 35000 COP, el total de la reserva
+    Cuando envío una orden de pago indicando un importe de 10 DOP
+    Entonces el pago se crea por 350 DOP, el total de la reserva
 ```
 
 #### HU-07 · Confirmación con QR
@@ -1270,14 +1270,14 @@ Característica: Check-in en puerta
 Característica: Cancelación y reembolso solicitado por el cliente
 
   Antecedentes:
-    Dado una reserva confirmada para una función a las 19:30 con boletos por 32000 COP y cargo por servicio de 3000 COP
+    Dado una reserva confirmada para una función a las 19:30 con boletos por 320 DOP y cargo por servicio de 30 DOP
     Y la política vigente al comprar: cancelación hasta 120 minutos antes y cargo por servicio no reembolsable
 
   Escenario: Cancelación dentro de plazo
     Dado que son las 16:00
     Cuando solicito cancelar mi reserva
     Entonces la reserva pasa a "CancellationRequested"
-    Y se solicita un reembolso de 32000 COP
+    Y se solicita un reembolso de 320 DOP
     Y mis boletos quedan "Voided"
     Y las butacas vuelven a estar disponibles
 
@@ -1407,7 +1407,7 @@ Característica: Cancelar función
 
   Antecedentes:
     Dado que soy "CinemaManager" de "Cine Centro"
-    Y la función F1 publicada con 3 reservas confirmadas (total 105000 COP incluidos los cargos)
+    Y la función F1 publicada con 3 reservas confirmadas (total 1050 DOP incluidos los cargos)
 
   Escenario: Cancelación con reembolso total
     Cuando cancelo F1 con el motivo "Falla técnica"
@@ -1445,10 +1445,10 @@ Característica: Tarifario
     Entonces recibo el error "PriceList.AmbiguousRules"
 
   Escenario: Vigencia futura no afecta a ventas pasadas
-    Dado un tarifario vigente con ADULT a 18000
-    Cuando publico un tarifario con vigencia desde el próximo lunes con ADULT a 20000
-    Entonces las funciones hasta el domingo se cotizan a 18000
-    Y las del lunes en adelante, a 20000
+    Dado un tarifario vigente con ADULT a 180
+    Cuando publico un tarifario con vigencia desde el próximo lunes con ADULT a 200
+    Entonces las funciones hasta el domingo se cotizan a 180
+    Y las del lunes en adelante, a 200
 ```
 
 #### HU-15 · Bloqueo de butacas por el gerente (house seats)
@@ -1505,7 +1505,7 @@ Característica: Bloqueo operativo de butacas
 - Conciliación de pagos (RN-PAY-019), reembolsos de buena voluntad (RN-PAY-018).
 - Recordatorios, PDF o Wallet del boleto y plantillas gestionables.
 - Vinculación de reservas de invitado a una cuenta (RN-USR-004), derecho de supresión (RN-USR-010).
-- **Facturación electrónica**, si el país la exige para el consumidor final (validar).
+- **Facturación electrónica (e-CF)**, obligatoria en República Dominicana ([08 §4](08-republica-dominicana-y-erp.md#4-factura-electrónica-e-cf)).
 
 ### 11.3 Fase 3 — "crecer el ingreso por cliente"
 
@@ -1589,7 +1589,7 @@ Característica: Bloqueo operativo de butacas
 | `RefundMaxRetries` | Reintentos automáticos de reembolso | 5 | 0–10 | G |
 | `GoodwillRefundLimit` | Límite de reembolso discrecional por rol | (moneda) | — | G |
 | `PricesIncludeTax` | Precios con impuestos incluidos | true | bool | P |
-| `Currency` | Moneda del complejo | según el país (p. ej. COP, MXN, EUR) | ISO 4217 | C |
+| `Currency` | Moneda del complejo | DOP | ISO 4217 | C |
 | `RoundingMode` / `RoundingIncrement` | Redondeo | HalfUp / unidad menor | — | P |
 | `ChildMaxAge` | Edad máxima para `CHILD` | 11 | 2–14 | P/C |
 | `SeniorMinAge` | Edad mínima para `SENIOR` | 60 | 55–70 | P/C |
@@ -1602,7 +1602,7 @@ Característica: Bloqueo operativo de butacas
 | `DataRetentionYears` | Retención de datos contables | 5 | según la ley | P |
 | `OfflineSyncWindowHours` | Ventana de datos para validación sin conexión | 12 | 4–48 | C |
 | `RequireDistributor` | Distribuidora obligatoria para publicar | false (MVP) | bool | G |
-| `DefaultLocale` | Idioma por defecto | es-CO / es-MX / es-ES | — | P |
+| `DefaultLocale` | Idioma por defecto | es-DO | — | P |
 
 ---
 
@@ -1695,10 +1695,10 @@ ALTER TABLE bookings.seat_allocations
 
 | # | Pregunta | Por qué importa | Supuesto actual |
 |---|---|---|---|
-| Q-01 | ¿En qué país o países operará el sistema primero? | Determina la moneda, los impuestos, el sistema de clasificación, la pasarela, la facturación electrónica y la protección de datos. | Un país de Latinoamérica (configurable). |
-| Q-02 | ¿Qué moneda y qué impuestos aplican a la entrada de cine y al cargo por servicio? ¿Hay contribuciones parafiscales del sector? | Cálculo de precio y facturación. | Precios con impuestos incluidos y tasa configurable. **Validar con un contador.** |
-| Q-03 | ¿Qué pasarela de pago local se usará (p. ej. Stripe, Mercado Pago, Wompi, PayU, Redsys, Adyen)? ¿Se requieren métodos asíncronos (PSE, OXXO, transferencia, Bizum)? | Afecta al bloqueo de butacas y al diseño del pago. | Tarjeta con checkout alojado y solo métodos síncronos en el MVP. |
-| Q-04 | ¿Se exige factura electrónica al consumidor final en cada compra? | Integración legal obligatoria en varios países. | F2, a validar. |
+| Q-01 | ¿En qué país o países operará el sistema primero? | Determina la moneda, los impuestos, el sistema de clasificación, la pasarela, la facturación electrónica y la protección de datos. | ✅ **República Dominicana** (decidido el 2026-12-22). [08 §2](08-republica-dominicana-y-erp.md#2-lo-que-fija-el-país). |
+| Q-02 | ¿Qué moneda y qué impuestos aplican a la entrada de cine y al cargo por servicio? ¿Hay contribuciones parafiscales del sector? | Cálculo de precio y facturación. | ✅ Pesos dominicanos (DOP), con impuestos incluidos. ITBIS general del 18 %; **que la entrada de cine lo lleve, y si hay otro impuesto a los espectáculos, se confirma con un contador**. [08 §2](08-republica-dominicana-y-erp.md#2-lo-que-fija-el-país). |
+| Q-03 | ¿Qué pasarela de pago local se usará (p. ej. Stripe, Mercado Pago, Wompi, PayU, Redsys, Adyen)? ¿Se requieren métodos asíncronos (PSE, OXXO, transferencia, Bizum)? | Afecta al bloqueo de butacas y al diseño del pago. | Simulada, y Stripe en modo de prueba. Para cobrar de verdad, **AZUL** es la primera candidata: tiene página de pago propia y documentación pública. [08 §3](08-republica-dominicana-y-erp.md#3-pasarela-de-pago). |
+| Q-04 | ¿Se exige factura electrónica al consumidor final en cada compra? | Integración legal obligatoria en varios países. | ✅ **Sí: el e-CF es obligatorio por ley.** Se hace después de la fase D y antes de vender de verdad. [08 §4](08-republica-dominicana-y-erp.md#4-factura-electrónica-e-cf). |
 | Q-05 | ¿Política de reembolso por cancelación del cliente: se permite? ¿Plazo? ¿Se cobra cargo? ¿Reembolso o vale? | Experiencia de uso, ingresos y normativa del consumidor. | Se permite hasta 120 min antes, sin devolver el cargo por servicio. |
 | Q-06 | ¿Cuántos complejos y salas habrá inicialmente? ¿Hay salas premium (VIP, IMAX, 4DX)? | Dimensionamiento y tarifas. | Varios complejos y salas estándar más VIP. |
 | Q-07 | ¿Habrá venta en taquilla desde el día 1, o solo online? | Alcance del MVP (POS, caja, efectivo). | Solo online en el MVP. Taquilla en F2. |
@@ -1730,6 +1730,7 @@ ALTER TABLE bookings.seat_allocations
 | `ES-ICAA` (España) | TP (todos los públicos), +7, +12, +16, +18, X | Las calificaciones por edad son **recomendaciones**. X tiene un régimen especial de exhibición. |
 | `AR-INCAA` (Argentina) | ATP, +13, +16, +18 (con variantes "con reserva" y "C") | Verificar el régimen de acceso de menores acompañados. |
 | `CL-CCC` (Chile) | TE, TE+7, 14, 18 | Verificar. |
+| República Dominicana | **Sin confirmar** | No encontré una fuente oficial con las categorías. Se pregunta a la DGCINE. Mientras, la demo usa un catálogo de ejemplo, marcado como tal. |
 
 Ejemplo de datos de referencia (`classification_catalog`):
 
@@ -1744,19 +1745,28 @@ Ejemplo de datos de referencia (`classification_catalog`):
 
 ## Anexo B · Ejemplo de cálculo de precio
 
-**Contexto:** complejo en COP, `PricesIncludeTax = true` con una tasa ficticia del 0 % para la entrada, y cargo por servicio de 1500 COP por boleto con una tasa ficticia del 19 % (solo ilustrativo; **no es asesoría fiscal**). Función 3D, sala VIP, viernes a las 20:00 (franja "noche").
+**Contexto:** complejo en pesos dominicanos (DOP), `PricesIncludeTax = true` y cargo por servicio de 15 DOP por boleto. Se supone **ITBIS del 18 % en la entrada y en el cargo**; que la entrada de cine lo lleve está por confirmar ([08 §2](08-republica-dominicana-y-erp.md#2-lo-que-fija-el-país)). Los precios son inventados. Función 3D, sala VIP, viernes a las 20:00 (franja "noche").
 
 | Paso | Regla aplicada | Butaca VIP-C4 (ADULT) | Butaca VIP-C5 (CHILD) |
 |---|---|---|---|
-| 1. Precio base por tipo de boleto, formato, día y franja | `PriceRule(3D, ADULT, fri, noche) = 22000`; `PriceRule(3D, CHILD, fri, noche) = 17000` | 22000 | 17000 |
-| 2. Recargo por tipo de butaca | `PriceRule(seatType=VIP) +8000` | 30000 | 25000 |
-| 3. Descuentos (F3, promociones) | — | 30000 | 25000 |
-| 4. Redondeo por línea | Unidad de COP | 30000 | 25000 |
-| 5. Cargo por servicio (por boleto, online) | `FeePolicy = 1500` | 1500 | 1500 |
-| **Total de la línea** |  | **31500** | **26500** |
+| 1. Precio base por tipo de boleto, formato, día y franja | `PriceRule(3D, ADULT, fri, noche) = 220`; `PriceRule(3D, CHILD, fri, noche) = 170` | 220.00 | 170.00 |
+| 2. Recargo por tipo de butaca | `PriceRule(seatType=VIP) +80` | 300.00 | 250.00 |
+| 3. Descuentos (F3, promociones) | — | 300.00 | 250.00 |
+| 4. Redondeo por línea | Centavo | 300.00 | 250.00 |
+| 5. Cargo por servicio (por boleto, online) | `FeePolicy = 15` | 15.00 | 15.00 |
+| **Total de la línea** |  | **315.00** | **265.00** |
 
-- **Total de la reserva:** 58000 COP.
-- **Desglose interno del IVA del cargo** (impuesto incluido al 19 %): 3000 / 1.19 = 2521 de base y 479 de impuesto.
+- **Total de la reserva:** 580.00 DOP.
+- **Desglose del ITBIS, línea por línea** (precio / 1.18, redondeado al centavo):
+
+| Línea | Precio | Base | ITBIS |
+|---|---:|---:|---:|
+| Entrada ADULT | 300.00 | 254.24 | 45.76 |
+| Entrada CHILD | 250.00 | 211.86 | 38.14 |
+| Cargo por servicio (×2) | 30.00 | 25.42 | 4.58 |
+| **Total** | **580.00** | **491.52** | **88.48** |
+
+- **Manda la suma de las líneas.** Calculado sobre el total, el ITBIS daría 88.47: un centavo menos. La factura lleva el detalle por línea, así que el total sale de ahí y nunca se recalcula.
 - El `PriceQuote` guarda cada paso, la versión del tarifario y la regla aplicada, para la auditoría y la atención al cliente.
 
 ---

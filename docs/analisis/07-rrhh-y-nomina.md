@@ -6,7 +6,9 @@
 > **Endpoints y horas:** los pone el arquitecto .NET en [§18](#18-diseño-técnico-en-net-y-coste).
 > **Fuente de verdad:** para las reglas de personal y nómina manda este documento; para todo lo demás, [01](01-dominio-y-reglas-de-negocio.md). El encaje técnico sigue lo decidido en [03](03-plan-implementacion-dotnet.md).
 
-⚠️ **Este documento no contiene ninguna tasa, tope ni límite legal de ningún país.** Todos los valores de los ejemplos son ficticios y están marcados. Los reales se toman de una fuente oficial y los valida un contador o asesor laboral.
+> ✅ **Decidido el 2026-12-22:** el país es **República Dominicana** y al dueño del proyecto le interesan **ofertas de ERP**. Con eso, la versión mínima del cuadrante pasa de «puede convenir» a **siguiente ampliación tras el final «Portafolio»**, detrás de la factura electrónica. El orden completo está en [08 §1](08-republica-dominicana-y-erp.md#1-respuesta-corta).
+
+⚠️ **Los únicos límites legales reales están en [§7.9](#79-reglas-de-república-dominicana), con su fuente y sin validar.** Todos los demás valores de los ejemplos son ficticios y están marcados. Los reales se toman de una fuente oficial y los valida un contador o asesor laboral.
 
 ## Cómo leer este documento
 
@@ -50,10 +52,10 @@
 
 ### 1.1 Respuesta corta
 
-**Ahora no. Al terminar el proyecto principal, una versión mínima de 125 h puede convenir. El módulo de RRHH completo (B, 348 h) y la nómina (C), no.**
+**Ahora no. Al terminar el proyecto principal, sí conviene una versión mínima de 132 h. El módulo de RRHH completo (B, 355 h) y la nómina (C), no.**
 
 - **No entra en el plan actual.** Las cerca de 995 h del final «Portafolio» se quedan como están. Añadir otro módulo antes de vender la primera entrada empeora el riesgo principal, que es no terminar.
-- **Si al terminar quedan ganas y tiempo, la versión mínima es una buena ampliación.** Lo que vale la pena es una cadena concreta: *la programación de funciones dice cuánta gente hace falta → dos gerentes arman el cuadrante en vivo → un motor pequeño clasifica las horas en nocturnas, festivas y extra*. Es propio de un cine y enseña tres cosas que el resto del proyecto no enseña (§1.3).
+- **Al terminar, la versión mínima es una buena ampliación.** Lo que vale la pena es una cadena concreta: *la programación de funciones dice cuánta gente hace falta → dos gerentes arman el cuadrante en vivo → un motor pequeño clasifica las horas en nocturnas, festivas y extra*. Es propio de un cine y enseña tres cosas que el resto del proyecto no enseña (§1.3).
 - **El resto de B no compensa.** Cuesta 223 h más, y casi todo son fichas, permisos, correos y aprobaciones, que el proyecto ya demuestra. Solo añade una pieza nueva: corregir horas ya exportadas.
 - **C repite lo que Tarifas ya demuestra**, pide conocimiento legal que una persona sola no puede mantener al día, y en un cine real se compraría hecho.
 
@@ -112,7 +114,7 @@ Hay un riesgo de imagen que también cuenta: una nómina incompleta se nota. Qui
 
 | | B | C añade | C en total |
 |---|---|---|---|
-| Reglas de negocio | 73 | 72 | 145 |
+| Reglas de negocio | 75 | 71 | 146 |
 | Historias | 10 | 10 | 20 |
 | Tablas | 17 | 14 | 31 |
 | Pantallas | 11 | 9 | 20 |
@@ -127,7 +129,7 @@ Hay un riesgo de imagen que también cuenta: una nómina incompleta se nota. Qui
 | | **A · Fuera** | **B · Reducido** | **C · Completo** |
 |---|---|---|---|
 | Qué incluye | Nada. El módulo Usuarios ya da acceso al personal con su complejo | Personas, contratos sin salario, cuadrante con necesidad calculada, marcajes, ausencias y prenómina exportable | B + salarios, paquete de país, corrida, aprobación, cierre, recibos, pagos, ajustes y liquidación |
-| Horas (§18) | 0 | **Mínima: 125** · completo: 348 | 613–748 |
+| Horas (§18) | 0 | **Mínima: 132** · completo: 355 | 620–755 |
 | Módulos | — | `HumanResources` | `HumanResources` + `Payroll` |
 | Datos sensibles | Ninguno nuevo | Documento y fecha de nacimiento. En la mínima, ninguno | Además, salarios y recibos |
 | Depende del país | No | Poco: límites de jornada, horas nocturnas y festivos | Mucho |
@@ -138,13 +140,13 @@ Hay un riesgo de imagen que también cuenta: una nómina incompleta se nota. Qui
 ### 1.6 Recomendación y qué la cambiaría
 
 1. **Ahora: A.** Terminar el final «Portafolio» sin tocar el plan.
-2. **Al terminarlo: decidir si entra la versión mínima** ([§18.8](#188-historias-y-horas)): personal de ejemplo, necesidad calculada, cuadrante en vivo y clasificador de horas. Es la parte más propia de un cine y la menos repetida. Compite con lo que ya espera turno: los reportes de taquilla (primeros en el orden F2 de 03 §7) y la versión Java. Si solo cabe una cosa, Java o los reportes probablemente sirvan para más ofertas; el cuadrante gana si el objetivo es un perfil de sistemas de gestión.
+2. **Al terminarlo: la versión mínima** ([§18.8](#188-historias-y-horas)): personal de ejemplo, necesidad calculada, cuadrante en vivo y clasificador de horas. Es la parte más propia de un cine y la menos repetida. Con el perfil ERP decidido, va por delante de los reportes de taquilla y por detrás de la factura electrónica ([08 §1](08-republica-dominicana-y-erp.md#1-respuesta-corta)). La versión Java sigue su propio calendario (04).
 3. **B completo: no**, salvo que ocurra algo de la tabla siguiente. La versión mínima no lo impide: es un trozo de B, no un prototipo aparte.
-4. **C: no.** Queda documentado aquí, y eso ya demuestra que se ha pensado.
+4. **C: no.** Queda documentado aquí, y eso ya demuestra que se ha pensado. El **archivo TXT para pagar por banco** no necesita C: recibe los importes ya calculados y se hace aparte, en 38 h ([08 §6](08-republica-dominicana-y-erp.md#6-archivos-txt-pago-de-nómina-y-tss)).
 
 | Qué tendría que pasar | Cambio |
 |---|---|
-| De 20 ofertas a las que te presentarías de verdad, 5 o más piden ERP, RRHH, nómina, turnos o control horario (umbral orientativo) | La versión mínima pasa por delante de los reportes, y B completo se vuelve a valorar |
+| De 20 ofertas a las que te presentarías de verdad, 5 o más piden ERP, RRHH, nómina, turnos o control horario (umbral orientativo) | La versión mínima pasa por delante de los reportes (**ya aplicado**, porque te interesa ERP), y B completo se vuelve a valorar con esas 20 ofertas en la mano |
 | Un cine u otro negocio real quiere usarlo | B completo, y se integra con su programa de nómina |
 | El final «Portafolio» llega antes de lo previsto **con horas reales registradas** | La versión mínima, sin quitar nada |
 | Entrevistas en una empresa de nómina o de RRHH, país decidido **y** un asesor laboral que revise las reglas | C, solo para ese país |
@@ -773,6 +775,7 @@ Los dos últimos muestran por qué el prorrateo va en el paquete y no en el cód
 | **Argentina** | Ganancias, aportes y contribuciones | SAC | Libro de Sueldos Digital |
 | **Chile** | Impuesto único, AFP, salud, seguro de cesantía | Gratificación | Libro de Remuneraciones Electrónico |
 | **Perú** | Quinta categoría, ONP o AFP, EsSalud | Gratificaciones, CTS | Planilla electrónica |
+| **República Dominicana** | ISR, aportes a la TSS | Salario de Navidad | Archivo mensual de la TSS. Las reglas de jornada, en §7.9 |
 
 | Tema | Qué preguntar | Afecta a |
 |---|---|---|
@@ -789,6 +792,66 @@ Los dos últimos muestran por qué el prorrateo va en el paquete y no en el cód
 | Topes y tramos | Con qué índice se actualizan y cada cuánto | C |
 | Convenio colectivo | ¿Hay uno del sector de exhibición? | C |
 | Liquidación | Conceptos según el motivo de salida, plazos | C |
+
+### 7.9 Reglas de República Dominicana
+
+> ⚠️ Del Código de Trabajo (Ley 16-92), **según lo que citaba un buscador**, sin abrir el texto oficial. Varias copias coinciden. Un abogado laboral las confirma antes de usarlas en un negocio real. Fuentes en [08 §10](08-republica-dominicana-y-erp.md#10-fuentes).
+
+| Regla | Valor | Artículo | Parámetro |
+|---|---|---|---|
+| Jornada normal | 8 h al día y 44 a la semana | 147 | `ordinary_daily_minutes` 480, `ordinary_weekly_minutes` 2640 |
+| Horas extra | +35 % hasta 68 h semanales; +100 % a partir de ahí | 203 | `second_tier_weekly_minutes` 4080 |
+| Noche | De 21:00 a 7:00 | 149 | `night_from`, `night_to` |
+| Jornada mixta | Con menos de 3 h de noche no es nocturna; con 3 h o más, **lo es entera** | 149 | `night_shift_from_minutes` 180 |
+| Recargo nocturno | +15 % | 204 | Solo se clasifica: el importe lo pone la nómina |
+| Festivo trabajado | +100 % | 205 | Igual |
+| Descanso semanal | 36 h seguidas | 163 | `min_weekly_rest_minutes` 2160 |
+| Descanso entre turnos, horario de menores y tope de horas extra | **No los encontré** | — | Se dejan los valores ficticios, marcados |
+
+**Qué cambia en el clasificador** (§7.1):
+
+| Turno | Regla genérica: noche por minutos | Regla de RD |
+|---|---|---|
+| 16:00–23:59 | 179 min de noche | 0: es jornada mixta |
+| 16:00–00:00 | 180 min de noche | **480: el turno entero es nocturno** |
+| 20:00–01:00 | 240 min de noche | **300: entero** |
+
+| Semana | Extra al 35 % | Extra al 100 % |
+|---|---:|---:|
+| 6 días de 8 h (48 h) | 4 h | — |
+| Un día de 10 h y cuatro de 8 h (42 h) | 2 h, por el día | — |
+| 6 días de 12 h (72 h) | 24 h | 4 h |
+
+Dos lecturas por confirmar: que en la jornada mixta las horas de noche no llevan recargo, y que el umbral se mide por día operativo si alguien hace dos turnos. Las dos son un parámetro o una línea.
+
+```csharp
+public static List<WeekMinutes> Classify(IEnumerable<WeekEntry> entries, WeekRules rules, IReadOnlySet<DateOnly> holidays)
+{
+    var result = new List<WeekMinutes>(); int week = 0, ordinary = 0;           // acumulados de la semana
+    foreach (var day in entries.GroupBy(e => e.BusinessDate).OrderBy(g => g.Key))
+    {
+        var parts = day.OrderBy(e => e.InUtc).Select(e => (e.Id, M: Measure(e, rules, holidays))).ToList();
+        var nightToday = parts.Sum(p => p.M.Night); var today = 0;
+        foreach (var (id, m) in parts)
+        {
+            // Con umbral, la jornada es nocturna entera o no lo es
+            var night = rules.NightShiftFromMinutes is { } from ? (nightToday >= from ? m.Worked : 0) : m.Night;
+            var daily = Over(today, m.Worked, rules.OrdinaryDailyMinutes);      // pasa del día
+            var normal = m.Worked - daily;                                      // lo que ya es extra por día no cuenta otra vez
+            var weekly = Over(ordinary, normal, rules.OrdinaryWeeklyMinutes);   // pasa de la semana
+            var second = Over(week, m.Worked, rules.SecondTierWeeklyMinutes);   // parte de las extra con el recargo mayor
+            today += m.Worked; week += m.Worked; ordinary += normal;
+            result.Add(new(id, m.Worked, night, m.Holiday, daily + weekly, Math.Min(second, daily + weekly)));
+        }
+    }
+    return result;
+}
+static int Over(int before, int minutes, int limit) => Math.Max(0, before + minutes - limit) - Math.Max(0, before - limit);
+```
+
+`Measure` es el recorrido de §18.5 sin cambios. `Overtime2` es la parte de `Overtime` que lleva el recargo mayor. **Probado:** los casos de las dos tablas y 6.000 semanas al azar iguales a una versión que recorre minuto a minuto.
+
+**En el cuadrante:** si a un turno le faltan o le sobran 30 minutos o menos para cruzar el umbral, se avisa: «Terminando a las 23:45, este turno no sería nocturno». Es una ayuda, no un bloqueo.
 
 ---
 
@@ -930,7 +993,7 @@ stateDiagram-v2
 
 ## 9. Catálogo de reglas de negocio
 
-**145 reglas:** 73 de alcance B y 72 que solo existen en C. La prioridad es relativa a su alcance.
+**146 reglas:** 75 de alcance B y 71 que solo existen en C. La prioridad es relativa a su alcance.
 
 ### 9.1 Personas, contratos y accesos
 
@@ -979,6 +1042,7 @@ stateDiagram-v2
 | RN-HR-031 | B | La suma semanal de la persona **en todos los complejos** no supera el tope. Se comprueba bloqueando su fila, dentro de la transacción. | Es una suma, así que `EXCLUDE` no sirve. Sin el bloqueo, dos gerentes a la vez se la saltan (probado: 3.000 minutos con un tope de 2.700). | Must | ServicioDominio:LaborRules + bloqueo de fila |
 | RN-HR-032 | B | Los menores tienen su propio tope diario y una hora límite de salida, sin excepciones. | Ley. | Must | ServicioDominio:LaborRules |
 | RN-HR-033 | B | Solo se asigna a quien ese día tiene contrato vigente, asignación al complejo y ninguna ausencia aprobada. | Evita turnos imposibles. | Must | ServicioDominio:ShiftAssignment |
+| RN-HR-082 | B | Cada semana hay al menos un descanso seguido del mínimo del país (36 h en República Dominicana). Se mira con el último turno de la semana anterior y el primero de la siguiente. | Ley. Salir el sábado a las 23:00 y entrar el lunes a las 8:00 son 33 h: no llega. | Must | ServicioDominio:LaborRules |
 | RN-HR-034 | B | Fuera de su disponibilidad, o en un puesto distinto del contrato: **aviso**, no bloqueo. | En un cine pequeño todos hacen de todo, y a veces ya se habló con la persona. | Should | UI + ServicioDominio |
 | RN-HR-035 | B | Un turno puede quedar vacante. Se publica con aviso. | Primero se decide qué hace falta y después quién. | Must | Agregado:Shift |
 | RN-HR-036 | B | La necesidad de personal se calcula desde las funciones no canceladas y el **aforo**, por puesto y franja de `{DemandSlotMinutes}`. Falta de gente = aviso. | Es el valor propio del módulo. Bloquear impediría publicar un día complicado. | Must | ServicioDominio:StaffingDemand |
@@ -1031,7 +1095,7 @@ stateDiagram-v2
 | RN-HR-068 | B | `NIGHT`, `HOLIDAY` y `OVERTIME` son **subconjuntos** de `WORKED` y se solapan entre sí. | Restar unas de otras es el error que hace que las horas no cuadren. | Must | ServicioDominio:HourClassifier |
 | RN-HR-069 | B | Nocturnidad y festivo se miden con el reloj y la **fecha natural** locales. Periodo y extra, con la **fecha operativa**. | La hora después de medianoche del 19 ya es festivo del 20, pero la trabajó el turno del 19. | Must | ServicioDominio:HourClassifier |
 | RN-HR-070 | B | Son extra los minutos que pasan de los ordinarios del día operativo, sumando los complejos. Se etiquetan los **últimos**. | Un minuto es extra una sola vez, y saber cuál importa si además es nocturno. | Must | ServicioDominio:HourClassifier |
-| RN-HR-071 | C | Horas extra por semana, sin contar dos veces las que ya lo son por día. | Muchos países cuentan por semana, pero complica los periodos que la parten. | Should | ServicioDominio:HourClassifier |
+| RN-HR-071 | B | Horas extra por semana, sin contar dos veces las que ya lo son por día, y con un segundo tramo. | En República Dominicana se cuentan por día **y** por semana (§7.9). En el cuadrante no hay semanas partidas; en la prenómina, sí. | Must | ServicioDominio:HourClassifier |
 | RN-HR-072 | B | Cada exportación contiene la **diferencia** entre la clasificación actual y lo ya exportado. | Repetir no duplica, lo tardío entra y lo corregido viaja solo. | Must | ServicioDominio:PrePayrollLedger |
 | RN-HR-073 | B | No hay dos exportaciones simultáneas: la segunda falla y se reintenta. | Las dos calcularían las mismas diferencias. | Must | **BD** (`seq` única) |
 | RN-HR-074 | B | Una línea exportada es inmutable. | Ya está en manos de otro sistema. | Must | **BD** (*trigger*) |
@@ -1898,6 +1962,9 @@ CREATE TABLE hr.labor_rule_sets (
     ordinary_daily_minutes int NOT NULL, night_from time NOT NULL, night_to time NOT NULL,
     min_hiring_age int NOT NULL, minor_age int NOT NULL, minor_max_daily_minutes int NOT NULL, minor_latest_end time NOT NULL,
     roster_notice_days int NOT NULL,
+    -- NULL = ese país no tiene la regla (§7.9)
+    ordinary_weekly_minutes int, second_tier_weekly_minutes int, night_shift_from_minutes int, min_weekly_rest_minutes int,
+    CHECK (second_tier_weekly_minutes > ordinary_weekly_minutes),
     CHECK (ordinary_daily_minutes <= max_daily_minutes AND minor_max_daily_minutes <= max_daily_minutes),
     CONSTRAINT ex_labor_rules_one_published EXCLUDE USING gist (
         country_code WITH =, daterange(valid_from, valid_to, '[]') WITH &&) WHERE (status = 'Published')
@@ -2302,12 +2369,12 @@ Continúan las Q-01 a Q-20 de 01 §15. Ninguna bloquea el plan actual.
 
 | ID | Alc. | Pregunta | Mientras no respondas | Por qué importa |
 |---|---|---|---|---|
-| **Q-21** | B/C | **¿Para qué país?** | País ficticio `ZZ`, con la marca de ejemplo a la vista | Fija jornada, nocturnidad, festivos y horas extra en B, y absolutamente todo en C. Es la misma pregunta que Q-01 |
-| **Q-22** | — | ¿Qué alcance: A, B o C? | **A ahora; la versión mínima, opcional, después del final «Portafolio»** | §1.6 |
-| Q-23 | — | ¿Te interesan ofertas de ERP, RRHH, nómina o control horario? | No de forma especial | Es lo que más cambiaría la recomendación |
+| **Q-21** | B/C | **¿Para qué país?** | ✅ **República Dominicana.** Las pruebas siguen usando también el país ficticio `ZZ` | Fija jornada, nocturnidad, festivos y horas extra en B, y absolutamente todo en C. Es la misma pregunta que Q-01 |
+| **Q-22** | — | ¿Qué alcance: A, B o C? | ✅ **La versión mínima, después del final «Portafolio» y de la factura electrónica** | §1.6 |
+| Q-23 | — | ¿Te interesan ofertas de ERP, RRHH, nómina o control horario? | ✅ **Sí, ERP.** El orden de ampliaciones está en 08 §1 | Es lo que más cambiaría la recomendación |
 | Q-24 | C | ¿Tienes un contador o asesor laboral que revise las reglas? | No: solo paquetes ficticios | Sin revisor no se publica un paquete real (RN-NOM-009) |
 | Q-25 | B | ¿El personal se comparte entre complejos? | Sí | Si no, sobran las asignaciones múltiples y la regla más vistosa |
-| Q-26 | B | ¿Las horas extra se cuentan por día o por semana? | Por día | Por semana es C (RN-HR-071) |
+| Q-26 | B | ¿Las horas extra se cuentan por día o por semana? | ✅ En RD, **las dos**, sin contarlas dos veces (§7.9) | RN-HR-071 |
 | Q-27 | B | ¿La pausa se paga? | No | Cambia todos los totales |
 | Q-28 | B | ¿Se puede marcar desde el móvil propio? | Sí, sin verificar ubicación y con aprobación | La alternativa es que lo registre el gerente |
 | Q-29 | B | ¿Se contratan menores? | Sí, con sus límites; en la demo, una persona ficticia | Si no, basta con la edad mínima |
@@ -2326,20 +2393,20 @@ Continúan las Q-01 a Q-20 de 01 §15. Ninguna bloquea el plan actual.
 
 ## 18. Diseño técnico en .NET y coste
 
-> **Autor:** arquitecto .NET. Sigue las convenciones de [03](03-plan-implementacion-dotnet.md). Nada de esto está en el plan principal: solo se usaría si algún día se hace B, después de S14.
+> **Autor:** arquitecto .NET. Sigue las convenciones de [03](03-plan-implementacion-dotnet.md). Nada de esto está en el plan principal: la versión mínima (§18.8) es una ampliación posterior a S14, en el orden de [08 §1](08-republica-dominicana-y-erp.md#1-respuesta-corta); el resto solo se usaría si algún día se hace B completo.
 
 ### 18.1 Respuesta corta
 
 | Qué | Backend | Frontend | Total | A 17,5 h/semana |
 |---|---:|---:|---:|---|
-| **Versión mínima** ⭐ (§18.8) | 69 h | 56 h | **125 h** | ≈ 8 semanas |
-| B1 · Cuánta gente hace falta | 101 h | 74 h | 175 h | ≈ 11 semanas |
-| B2 · Qué horas salieron | 58 h | 40 h | 98 h | ≈ 6 semanas |
+| **Versión mínima** ⭐ (§18.8) | 76 h | 56 h | **132 h** | ≈ 8 semanas |
+| B1 · Cuánta gente hace falta | 104 h | 74 h | 178 h | ≈ 11 semanas |
+| B2 · Qué horas salieron | 62 h | 40 h | 102 h | ≈ 6 semanas |
 | B3 · El día a día | 43 h | 32 h | 75 h | ≈ 5 semanas |
-| **B completo** (B1 + B2 + B3) | **202 h** | **146 h** | **348 h** | ≈ 22 semanas |
+| **B completo** (B1 + B2 + B3) | **209 h** | **146 h** | **355 h** | ≈ 22 semanas |
 | C, además de B | | | 265–400 h | 17–25 semanas |
 
-**B completo no compensa como ampliación. La versión mínima, sí puede.** B completo suma un 35 % a las 995 h del proyecto. A cambio enseña cuatro cosas nuevas (§1.3), y la versión mínima ya enseña tres: que un módulo use los datos de otro para sugerir una decisión, la aritmética de tiempo y el tiempo real de ida y vuelta. También incluye el tope semanal con bloqueo. Lo que queda fuera son sobre todo fichas, permisos, correos y aprobaciones, que el proyecto ya demuestra.
+**B completo no compensa como ampliación. La versión mínima, sí.** B completo suma un 36 % a las 995 h del proyecto. A cambio enseña cuatro cosas nuevas (§1.3), y la versión mínima ya enseña tres: que un módulo use los datos de otro para sugerir una decisión, la aritmética de tiempo y el tiempo real de ida y vuelta. También incluye el tope semanal con bloqueo. Lo que queda fuera son sobre todo fichas, permisos, correos y aprobaciones, que el proyecto ya demuestra.
 
 La versión mínima además evita los datos sensibles, y con ellos casi todos los choques del Anexo A.
 
@@ -2682,7 +2749,7 @@ Tallas y criterio de 03 §8: S ≤ 4 h, M 5–12, L 13–24. El frontend se cali
 | HRS-05 | Regla laboral vigente por país y fecha, desde la semilla | B1 | Must | S | 4 | HRS-01 | RN-HR-021 a 023 |
 | HRS-06 | Métodos nuevos en Showtimes y Cinemas | B1 | Must | S | 4 | HRS-01 | §18.4 |
 | HRS-07 | Necesidad de personal y reglas por complejo | B1 | Must | M | 10 | HRS-06 | RN-HR-036 |
-| HRS-08 | Cuadrante y turnos, con todos los incumplimientos a la vez | B1 | Must | L | 16 | HRS-03, HRS-05 | RN-HR-024 a 033, 041 |
+| HRS-08 | Cuadrante y turnos, con todos los incumplimientos a la vez | B1 | Must | L | 19 | HRS-03, HRS-05 | RN-HR-024 a 033, 041, 082 |
 | HRS-09 | Tope semanal y solape con dos gerentes a la vez | B1 | Must | M | 7 | HRS-08 | RN-HR-027, 028, 031 |
 | HRS-10 | Publicar, avisos y correo por persona | B1 | Must | M | 12 | HRS-08 | RN-HR-035, 038, 040 |
 | HRS-11 | Mis turnos | B1 | Must | S | 3 | HRS-04, HRS-10 | RN-HR-078 |
@@ -2690,7 +2757,7 @@ Tallas y criterio de 03 §8: S ≤ 4 h, M 5–12, L 13–24. El frontend se cali
 | HRS-13 | Marcajes y jornadas, propios y del gerente | B2 | Must | L | 16 | HRS-10 | RN-HR-046 a 049, 057 |
 | HRS-14 | Asistencia del día: quién falta y qué no cuadra | B2 | Must | M | 8 | HRS-13 | RN-HR-050, 051, 055 |
 | HRS-15 | Aprobar, recortar, reabrir y aprobar en bloque; nunca las propias | B2 | Must | M | 10 | HRS-14 | RN-HR-052 a 056 |
-| HRS-16 | Clasificador, sus propiedades y los casos en JSON | B2 | Must | M | 8 | HRS-05 | RN-HR-067 a 070 |
+| HRS-16 | Clasificador con las reglas de RD, sus propiedades y los casos en JSON | B2 | Must | M | 12 | HRS-05 | RN-HR-067 a 071 |
 | HRS-17 | Prenómina por diferencias y CSV | B2 | Must | M | 12 | HRS-15, HRS-16 | RN-HR-072 a 076 |
 | HRS-18 | Publicar reglas laborales y festivos | B2 | Should | S | 4 | HRS-05 | RN-HR-022, 023 |
 | HRS-19 | Cuadrante en vivo: hub, presencia y avisos | B3 | Must | M | 10 | HRS-08 | RN-HR-042, HU-19 |
@@ -2716,16 +2783,16 @@ Tallas y criterio de 03 §8: S ≤ 4 h, M 5–12, L 13–24. El frontend se cali
 
 No se incluye la disponibilidad (RN-HR-034): no aparece en ninguna demo.
 
-**Lo mínimo que merece la pena enseñar: 125 h.**
+**Lo mínimo que merece la pena enseñar: 132 h.** Eran 125 antes de elegir país: las reglas de RD suman 3 h al cuadrante y 4 al clasificador.
 
 | Pieza | Backend | Frontend |
 |---|---:|---:|
 | Módulo y semilla: personas con nombre, puesto, horas y complejos. **Sin** documentos, contratos editables, cuentas ni rol nuevo | 10 | — |
 | HRS-05, HRS-06 y HRS-07 · Necesidad de personal | 18 | 8 (HRS-27) |
-| HRS-08 y HRS-09 · Cuadrante y tope semanal | 23 | 36 (HRS-25) |
-| HRS-16 · Clasificador, aplicado a los turnos **planificados** | 8 | incluido en HRS-25 |
+| HRS-08 y HRS-09 · Cuadrante, tope y descanso semanal | 26 | 36 (HRS-25) |
+| HRS-16 · Clasificador, aplicado a los turnos **planificados** | 12 | incluido en HRS-25 |
 | HRS-19 · Dos editores en vivo | 10 | 12 (HRS-33) |
-| **Total** | **69** | **56** |
+| **Total** | **76** | **56** |
 
 La demo: programas un estreno, aparece el hueco de las 19:00, dos gerentes en dos pantallas intentan cubrirlo con la misma persona, solo uno puede, y abajo se ve cuántas horas de la semana son nocturnas, festivas o extra. No hace falta marcar ninguna entrada. Basta con `roster.manage`, que recibirían `CinemaManager` y `Admin`.
 
@@ -2733,7 +2800,7 @@ La demo: programas un estreno, aparece el hueco de las 19:00, dos gerentes en do
 
 | | Sprints | Si empieza al terminar la fase D (mediados de marzo de 2028) |
 |---|---|---|
-| Versión mínima | S17–S20 | Primera quincena de mayo de 2028 |
+| Versión mínima | S17–S20 | Mediados de mayo de 2028. Con la factura electrónica delante, principios de junio (08 §1) |
 | B completo | S17–S27: B1 hasta la mitad de S22, B2 hasta S25, B3 hasta S27 | Mediados de agosto de 2028 |
 
 ### 18.9 Choques del Anexo A: solución
@@ -2859,4 +2926,4 @@ Lo que habría que cambiar fuera de este módulo. Solo se ha aplicado la parte d
 | HU-34 Vacaciones | C | RN-HR-065, 066 |
 | HU-35 Pagos y asiento | C | RN-NOM-047 a 051, 055, 056 |
 
-Sin historia propia: RN-HR-080 (auditoría, transversal) y RN-HR-019, 020, 044, 045, 058 y 071, que son ampliaciones de C.
+Sin historia propia: RN-HR-080 (auditoría, transversal) y RN-HR-019, 020, 044, 045 y 058, que son ampliaciones de C.

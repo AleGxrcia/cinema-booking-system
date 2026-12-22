@@ -365,7 +365,7 @@ La lista de módulos es explícita a propósito: se ve qué hay en el sistema y 
 - **El frontend decide por `code`, nunca por `title`.** Los códigos son contrato: renombrar uno es un cambio incompatible.
 - **Paginación:** `?page=1&pageSize=20` (máximo 100) → `{ "items": [], "page": 1, "pageSize": 20, "totalCount": 0 }`.
 - **Fechas:** instantes en ISO 8601 con zona (`2027-05-14T01:00:00Z`). Las funciones añaden `startsAtLocal` (sin zona) y `timeZoneId`. Las fechas operativas van como `2027-05-13`.
-- **Dinero:** `{ "amount": 58000, "currency": "COP" }`.
+- **Dinero:** `{ "amount": 580.00, "currency": "DOP" }`.
 - **Concurrencia en backoffice:** los `GET` de detalle devuelven la versión (el `xmin`) **en el cuerpo, como `version: "8127"`**, y también en `ETag`. Los `PUT` de recursos con versión exigen `If-Match: "8127"`. Sin cabecera, `428`; si no coincide, `409 Common.ConcurrencyConflict`. Va en el cuerpo porque el cliente generado del frontend no expone las cabeceras. Cierra SEC-005.
 - **Esquemas:** enums como texto, `required` y `nullable` correctos, y **todas** las respuestas de error declaradas en OpenAPI. Lo que no se declara, el frontend no lo ve.
 - **Idioma:** los mensajes salen en español en el MVP.
@@ -427,7 +427,7 @@ CREATE INDEX ix_audit_entity ON <modulo>.audit_log (entity, entity_id, occurred_
 
 ### 3.5 Dinero
 
-Compilado y ejecutado con los números de 01 Anexo B (total de 58000 COP; 12345,5 COP redondeado a la centena da 12300; sumar COP y EUR lanza excepción):
+Compilado y ejecutado con los números de 01 Anexo B (total de 580.00 DOP; 123.455 da 123.46 al centavo y 123.45 da 123 al peso; sumar DOP y EUR lanza excepción):
 
 ```csharp
 public readonly record struct Money(decimal Amount, Currency Currency)
@@ -437,7 +437,7 @@ public readonly record struct Money(decimal Amount, Currency Currency)
     public static Money operator -(Money a, Money b) { EnsureSame(a, b); return new(a.Amount - b.Amount, a.Currency); }
     public Money Multiply(int quantity) => new(Amount * quantity, Currency);
 
-    /// Redondea al incremento indicado (1 COP, 100 COP…) o, por defecto, a la unidad menor de la moneda.
+    /// Redondea al incremento indicado (1 peso, 5 pesos…) o, por defecto, a la unidad menor de la moneda.
     public Money Round(MidpointRounding mode = MidpointRounding.AwayFromZero, decimal? increment = null)
     {
         var step = increment ?? (decimal)Math.Pow(10, -Currency.MinorUnit);
@@ -455,7 +455,7 @@ public readonly record struct Money(decimal Amount, Currency Currency)
 }
 ```
 
-`Currency` es un catálogo cerrado (`COP`, `MXN`, `EUR` y `USD` con 2 decimales; `CLP` con 0). Ojo: cada pasarela decide cuántos decimales espera para COP; esa conversión se queda en su adaptador.
+`Currency` es un catálogo cerrado (`DOP`, `USD` y `EUR`, con 2 decimales). Ojo: cada pasarela decide si espera pesos o centavos; esa conversión se queda en su adaptador.
 
 ### 3.6 Definition of Done
 
@@ -829,7 +829,7 @@ CREATE TABLE pricing.tax_policies (
 **Eventos:** ninguno en el MVP. **Tareas:** ninguna.
 **Configuración** (`Pricing`): `RoundingMode=HalfUp`, `RoundingIncrement` por moneda, `ChildMaxAge=11`, `SeniorMinAge=60` (valores semilla de los tipos de boleto).
 
-**Tests clave:** tabla con **01 Anexo B** (total 58000 COP, IVA del cargo 479); especificidad y prioridad; ambigüedad detectada al publicar; franja que cruza la medianoche; propiedad: el total siempre es la suma de las líneas y nunca es negativo.
+**Tests clave:** tabla con **01 Anexo B** (total 580.00 DOP, ITBIS 88.48 sumando las líneas); especificidad y prioridad; ambigüedad detectada al publicar; franja que cruza la medianoche; propiedad: el total siempre es la suma de las líneas y nunca es negativo.
 **DoD:** §3.6 + el simulador reproduce el Anexo B paso a paso.
 
 ---
@@ -1008,13 +1008,13 @@ Una sola cabecera, **`X-Booking-Token`**, con un token que firma el servidor. Ti
     "id": "…", "movieTitle": "…", "posterUrl": "…",
     "classification": { "code": "12", "label": "Mayores de 12 años", "requiresAgeNotice": false },
     "cinemaName": "…", "auditoriumName": "Sala 4", "format": "3D", "version": "DOB",
-    "startsAtUtc": "2027-05-15T01:00:00Z", "startsAtLocal": "2027-05-14T20:00:00",
-    "timeZoneId": "America/Bogota", "businessDate": "2027-05-14"
+    "startsAtUtc": "2027-05-15T00:00:00Z", "startsAtLocal": "2027-05-14T20:00:00",
+    "timeZoneId": "America/Santo_Domingo", "businessDate": "2027-05-14"
   },
   "lines": [{
     "seatId": "…", "seatLabel": "C5", "seatType": "Vip", "ticketTypeCode": "CHILD",
-    "price": { "amount": 25000, "currency": "COP" },
-    "eligibleTicketTypes": [{ "code": "ADULT", "name": "Adulto", "price": { "amount": 30000, "currency": "COP" }, "requiresId": false }]
+    "price": { "amount": 250.00, "currency": "DOP" },
+    "eligibleTicketTypes": [{ "code": "ADULT", "name": "Adulto", "price": { "amount": 300.00, "currency": "DOP" }, "requiresId": false }]
   }],
   "totals": { "tickets": {}, "serviceFee": {}, "tax": {}, "total": {} },
   "tickets": [],
@@ -1064,7 +1064,7 @@ Liberar butacas es un `POST …/release` y no un `DELETE` con cuerpo, que alguno
 
 ```json
 { "result": "AlreadyUsed", "seatLabel": "C5", "auditoriumName": "Sala 4", "movieTitle": "…",
-  "startsAtLocal": "2027-05-14T20:00:00", "notices": ["CheckId"], "firstUse": { "atUtc": "2027-05-15T00:41:07Z", "gate": "A" } }
+  "startsAtLocal": "2027-05-14T20:00:00", "notices": ["CheckId"], "firstUse": { "atUtc": "2027-05-14T23:41:07Z", "gate": "A" } }
 ```
 
 - `result` ∈ `Valid`, `AlreadyUsed`, `OutsideWindow`, `OtherCinema`, `Voided`, `NotFound` (también para una firma falsa). `notices` ∈ `CheckId` (tarifa que exige acreditación) y `CheckAge` (película restringida). Son códigos y el texto lo pone la app.
@@ -1573,11 +1573,11 @@ sequenceDiagram
     C->>W: C5 es CHILD
     W->>B: PUT /bookings/{id}/ticket-types
     B->>R: QuoteAsync (misma tarifa)
-    B-->>W: Booking con total 58000 COP
+    B-->>W: Booking con total 580.00 DOP
     C->>W: Correo, términos y pagar
     W->>B: POST /bookings/{id}/checkout (Idempotency-Key)
     Note over B: Transacción: PaymentPending,<br/>hold ampliado, intento 1
-    B->>P: CreatePaymentAsync(bookingId, 1, 58000)
+    B->>P: CreatePaymentAsync(bookingId, 1, 580.00)
     P->>G: Crea la sesión de pago
     G-->>P: URL
     P-->>B: paymentId, checkoutUrl
@@ -1763,7 +1763,7 @@ En rojo, los sprints que contienen trabajo de la ruta crítica hasta S14.
 | **S3** | 29 mar – 11 abr | Salas con su mapa | CIN-02, CIN-03, CIN-04 | 32 | Una sala de 10×12 con pasillo, VIP y silla de ruedas, publicada en versión 1 | HU-11. Una versión publicada no se modifica; la versión 2 convive con la 1 |
 | **S4** | 12 abr – 25 abr | Programar funciones en borrador | CIN-05, SHW-01, SHW-02 | 28 | Función a las 23:30 con su fecha operativa y su fin calculados | Tabla de tiempos con trasnoche y cambio de horario. Los incumplimientos salen todos juntos |
 | **S5** | 26 abr – 9 may | Sin solapes, y base de precios | MOV-01, SHW-03, SHW-04, PRC-01, PRC-02 | 31 | Parrilla de una sala; catálogo público | HU-12 sin la publicación. Dos altas solapadas a la vez → una entra y otra recibe `409` |
-| **S6** | 10 may – 23 may | Precio calculado y explicado | PRC-03, PRC-04, PRC-05, PRC-06, OPS-01 | 35 | El simulador muestra cómo se llega a 58000 COP; el *staging* se actualiza solo | HU-14. 01 Anexo B reproducido. Un tarifario ambiguo no se publica |
+| **S6** | 10 may – 23 may | Precio calculado y explicado | PRC-03, PRC-04, PRC-05, PRC-06, OPS-01 | 35 | El simulador muestra cómo se llega a 580.00 DOP; el *staging* se actualiza solo | HU-14. 01 Anexo B reproducido. Un tarifario ambiguo no se publica |
 | **S7** | 24 may – 6 jun | **Hito: cartelera pública** | MOV-02, SHW-05, SHW-06, SHW-07, SHW-08 | 31 | Cartelera de un complejo y una fecha, con precio «desde», en *staging* | HU-01 y HU-02. No se publica sin precio ni layout. Los conflictos aparecen listados |
 | **S8** | 7 jun – 20 jun | Bloquear butacas sin doble venta | BKG-01, BKG-02, BKG-03 | 34 | Dos navegadores piden la misma butaca y solo uno la consigue | HU-04. 50 peticiones en paralelo → 1 éxito. Un hold vencido se recupera sin el barrido. Sustituir el propio no choca |
 | **S9** | 21 jun – 4 jul | Mapa y precio de la compra | BKG-04, BKG-05, BKG-06, BKG-08, BKG-12 | 32 | Elegir butacas, cambiar CHILD y ver el total; el gerente bloquea una fila | HU-03, HU-05 y HU-15. **k6: `verify.sql` devuelve 0 filas** (criterio de salida de H4) |
@@ -1831,11 +1831,13 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 
 | Fase | Contenido | Qué hay ya preparado en el MVP | Estimación |
 |---|---|---|---|
-| **F2** «Operar un complejo completo» (01 §11.2) | Taquilla y caja, reprogramación y canje, programación semanal, reportes de taquilla, festivos y cortesías, butaca huérfana, 2FA, conciliación, facturación electrónica | `channel` en la reserva; `ShowtimeRescheduledV1`; `business_date`; reglas de precio extensibles; `token_version` | ≈ 10–14 sprints, muy aproximado |
+| **F2** «Operar un complejo completo» (01 §11.2) | Taquilla y caja, reprogramación y canje, programación semanal, reportes de taquilla, festivos y cortesías, butaca huérfana, 2FA, conciliación | `channel` en la reserva; `ShowtimeRescheduledV1`; `business_date`; reglas de precio extensibles; `token_version` | ≈ 10–14 sprints, muy aproximado |
 | **F3** «Crecer el ingreso por cliente» (01 §11.3) | Promociones, fidelización, dulcería, tarjetas regalo, check-in sin conexión, contracargos, liquidación a distribuidoras | La cotización guarda sus pasos; el QR se verifica sin BD; los reembolsos admiten importes parciales | Sin estimar |
-| **Opcional, después de S14** · Personal y cuadrante ([07 §18](07-rrhh-y-nomina.md#18-diseño-técnico-en-net-y-coste)) | Versión mínima: necesidad de personal según la programación, cuadrante con dos editores en vivo y clasificador de horas. Completa: además, contratos, marcajes, ausencias y prenómina. Sin nómina en dinero | `business_date` y `occupied_until_utc` en las funciones; corte del día y país en los complejos | Mínima, 125 h; completa, 348 h (backend y frontend). No cuenta en los totales de este plan |
+| **Después de S14, paso 1** · Factura electrónica e-CF ([08 §4](08-republica-dominicana-y-erp.md#4-factura-electrónica-e-cf)) | Módulo `Fiscal`: factura de consumo y nota de crédito firmadas, numeración, envío a la DGII o a un simulador | `BookingConfirmedV1` y `BookingRefundedV1`; el `PriceQuote` guarda cada línea y su impuesto | 67 h (backend y frontend). No cuenta en los totales |
+| **Después de S14, paso 2** · Personal y cuadrante ([07 §18](07-rrhh-y-nomina.md#18-diseño-técnico-en-net-y-coste)) | Versión mínima: necesidad de personal según la programación, cuadrante con dos editores en vivo y clasificador de horas. Completa: además, contratos, marcajes, ausencias y prenómina. Sin nómina en dinero | `business_date` y `occupied_until_utc` en las funciones; corte del día y país en los complejos | Mínima, 132 h; completa, 355 h (backend y frontend). No cuenta en los totales de este plan |
+| **Después de S14, paso 3** · Archivos TXT ([08 §6](08-republica-dominicana-y-erp.md#6-archivos-txt-pago-de-nómina-y-tss)) | Módulo `Disbursements`: pago de nómina por banco y archivo mensual de la TSS, a partir de importes ya calculados | Nada: es independiente | 38 h (backend y frontend). No cuenta en los totales |
 
-**Orden recomendado para F2:** (1) reportes de taquilla, que son lo que el cine necesita a diario; (2) reprogramación; (3) taquilla; (4) conciliación. La facturación electrónica se adelanta al MVP si el país la exige (Q-04).
+**Orden recomendado, con perfil ERP** ([08 §1](08-republica-dominicana-y-erp.md#1-respuesta-corta)): e-CF, cuadrante y archivos TXT. Después, lo que queda de F2: (1) reportes de taquilla, que son lo que el cine necesita a diario; (2) reprogramación; (3) taquilla; (4) conciliación. El e-CF es obligatorio en República Dominicana, pero el MVP no lo espera, porque no cobra de verdad. **Sin e-CF no se vende.**
 
 **Cambios técnicos previstos:** módulo `Reporting` con tablas propias alimentadas por eventos; Quartz para tareas con calendario; con más de una réplica de la API, el *backplane* de Redis para SignalR (§4.5.7), que puede servir también de caché compartida.
 
@@ -1991,7 +1993,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | F2-08 | Distribuidoras y ventanas de exhibición | F2 | L | MOV-03 | RN-MOV-016, 023, 024, RN-SHW-003 |
 | F2-09 | Recordatorios, plantillas y regenerar el QR | F2 | M | NOT-02 | RN-NOT-004, 006, RN-TKT-011 |
 | F2-10 | 2FA del personal, vincular reservas y derecho de supresión | F2 | M | USR-02 | RN-USR-004, 010, 012 |
-| F2-11 | Facturación electrónica, si el país la exige | F2 | XL | PAY-08 | Q-04 |
+| F2-11 | Factura electrónica e-CF: FIS-01 a FIS-08 en [08 §4.4](08-republica-dominicana-y-erp.md#44-historias-y-horas) | F2, la primera | XL | PAY-08 | Q-04 |
 | F3-01 | Promociones y descuentos bancarios | F3 | XL | F2-05 | RN-PRC-020, RN-PRO-001, 002 |
 | F3-02 | Fidelización y membresías | F3 | XL | F3-01 | RN-PRO-003…005 |
 | F3-03 | Dulcería y combos | F3 | XL | F2-01 | RN-PRO-006, Q-08 |
@@ -2110,13 +2112,13 @@ Solo hace falta entera si se publica (S16, opcional). Lo marcado con 💰 es imp
 - [ ] Trazas de extremo a extremo, incluido el salto por el outbox (`traceParent`)
 - [ ] Panel con: holds por minuto, `409` de butacas, confirmaciones, pagos fallidos, reembolsos pendientes, correos sin enviar y antigüedad del outbox
 - [ ] Alertas que llegan al móvil, probadas provocando una
-- [ ] Zona horaria comprobada **dentro de la imagen** (`America/Bogota`, `Europe/Madrid`)
+- [ ] Zona horaria comprobada **dentro de la imagen** (`America/Santo_Domingo`)
 - [ ] Despliegue y vuelta atrás ensayados, con migraciones compatibles con la versión anterior
 - [ ] Guías cortas para: pasarela caída, outbox atascado, reembolsos atascados, función cancelada a mano y rotación de claves
 
 **Legal** (validar con un profesional)
 - [ ] 💰 Términos, privacidad y política de reembolso publicados, con su versión guardada en cada compra
-- [ ] Obligación de factura electrónica resuelta (Q-04)
+- [ ] 💰 Factura electrónica (e-CF) en marcha y certificada por la DGII (Q-04, 08 §4)
 - [ ] Plazo de conservación de datos y procedimiento para atender una supresión
 
 **Continuidad**

@@ -1,6 +1,6 @@
 # Plan maestro · Cinema Booking System
 
-> **Empieza aquí.** Este documento resume siete análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-21, sobre el commit `2b66f77`.
+> **Empieza aquí.** Este documento resume ocho análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-22. El código analizado es el del commit `2b66f77`.
 > Cada tema enlaza con su documento. No hace falta leerlos enteros antes de empezar: se consultan cuando toque.
 
 ## Índice
@@ -66,7 +66,8 @@ Son errores concretos y localizados. **No hace falta reescribir el proyecto.**
 | **¿Usuarios y contraseñas?** | **Keycloak** autentica. Los roles y permisos viven en tu base de datos | No guardas contraseñas, y los permisos por complejo se pueden auditar y probar |
 | **¿Cómo se evita la doble venta?** | Con la clave primaria `(showtime_id, seat_id)` de PostgreSQL | La base de datos lo impide aunque el código falle |
 | **¿Avisos en vivo?** | **SignalR** en .NET: mapa de butacas, resultado del pago y ocupación del cine. En la versión Java, **WebSocket con STOMP** | Es la herramienta propia de .NET para esto y tiene tres usos reales. En Java no existe, y aprender la suya también suma. Si falla, la web sigue consultando cada 15 segundos |
-| **¿RRHH y nómina?** | **Ahora no.** Una versión mínima del cuadrante de personal (125 h) queda como opción al terminar. La nómina, no | El cuadrante sale de la programación del cine y enseña algo nuevo. La nómina se compra hecha, depende de las leyes de cada país y repite lo que Tarifas ya demuestra |
+| **¿Para qué país?** | **República Dominicana**: pesos (DOP), hora de Santo Domingo, ITBIS y factura electrónica de la DGII | Decidido el 2026-12-22. Los datos legales están sin validar por un profesional |
+| **¿RRHH y nómina?** | **Al terminar, solo el cuadrante de personal** (132 h) y los archivos TXT de pago (38 h). El cálculo de la nómina, no | El cuadrante sale de la programación del cine y enseña algo nuevo. La nómina se compra hecha, cambia con la ley cada año y repite lo que Tarifas ya demuestra |
 | **¿Pago?** | En la página de la pasarela. Primero una pasarela simulada; la real, al final | Nunca pasan datos de tarjeta por tu servidor, y no dependes de un tercero para avanzar |
 
 Las 22 decisiones técnicas, con sus alternativas, están en [03 §1.2](analisis/03-plan-implementacion-dotnet.md#12-decisiones). La comparación puntuada de .NET, Spring Boot, Quarkus y NestJS está en [04 §1.3](analisis/04-migracion-java-y-comparativa-stacks.md#13-matriz-de-decisión-ponderada).
@@ -136,15 +137,22 @@ Tu división original tenía cinco módulos. Un cine necesita ocho:
 
 **El objetivo es portafolio, así que el final previsto es la fase D**, pasando antes por la **Demo**. Haz primero las pantallas de cartelera, butacas y compra, y deja el panel de administración para después. Así tienes algo que enseñar meses antes, y nada de lo que hagas se tira. Con ese orden cambian las fechas de las fases A, B y C de la tabla anterior, pero no el total de horas.
 
-### Después del final: qué añadir, si queda tiempo
+### Después del final: lo que te acerca a un ERP
 
-Nada de esto cuenta en las horas anteriores. El orden es el recomendado, y cada cosa es útil por sí sola:
+El cine es de **República Dominicana** y buscas trabajo de **ERP**, así que este es el orden. Nada de esto cuenta en las horas anteriores, y puedes parar después de cualquiera:
 
-1. **Java, J0 y J1** (60–80 h), si no los hiciste por el camino. Es lo que más aporta por hora.
-2. **Reportes de taquilla**, lo primero de la fase 2 (03 §7).
-3. **Cuadrante de personal** (125 h, unas 8 semanas). Programas un estreno, el sistema avisa de que a las 19:00 falta gente y dos gerentes la asignan a la vez desde dos pantallas. Si intentan usar a la misma persona, solo uno puede.
+| Orden | Qué | Horas | Demo |
+|---|---|---:|---|
+| **1** | **Factura electrónica (e-CF)** | 67 (≈ 4 semanas) | Compras dos entradas y sale la factura con su QR. Si la DGII no responde, el boleto llega igual y la factura se envía después |
+| **2** | **Cuadrante de personal**, con la ley dominicana | 132 (≈ 8 semanas) | Programas un estreno, el sistema avisa de que falta gente a las 19:00 y dos gerentes la asignan en vivo |
+| **3** | **Archivos TXT** de pago de nómina por banco y de la TSS | 38 (≈ 2 semanas) | Subes 50 pagos, otra persona aprueba y descargas el archivo |
 
-El módulo de RRHH completo son 348 h, un 35 % más de proyecto, y el resto son sobre todo fichas y aprobaciones. La nómina suma entre 265 y 400 h más, y mantenerla al día cada año. **Pasa el cuadrante por delante de los reportes si buscas trabajo en empresas de ERP, RRHH o control horario.** Todo el análisis, con las demás señales que cambiarían esta decisión, está en [07 §1](analisis/07-rrhh-y-nomina.md#1-conviene).
+- **El e-CF va primero porque la ley lo exige**, lo necesita todo ERP del país y sale de la venta de entradas. Si buscas trabajo antes, se puede adelantar al final de la fase C.
+- **El TXT no necesita construir la nómina:** recibe los importes ya calculados.
+- **RRHH completo (355 h) y nómina (265–400 h más): no.** Estas tres piezas suman 237 h y enseñan más de un ERP dominicano.
+- Java (J0 y J1, 60–80 h) sigue su propio calendario, en la [sección 6](#6-java-cuándo-y-cuánto). Después de todo esto vienen los reportes de taquilla.
+
+El detalle está en [08](analisis/08-republica-dominicana-y-erp.md) y, para el cuadrante, en [07](analisis/07-rrhh-y-nomina.md).
 
 ### La regla que evita repetir la historia
 
@@ -189,14 +197,12 @@ El plan usa un valor por defecto en cada caso, así que **nada de esto te impide
 
 | Pregunta | Mientras no respondas | Antes de |
 |---|---|---|
-| ¿En qué país y con qué moneda? | Un país de Latinoamérica, configurable | S5 (precios) |
-| ¿Qué impuestos lleva la entrada? Conviene confirmarlo con un contador | Precio con impuestos incluidos | S5 |
+| ¿Lleva ITBIS la entrada de cine? ¿Y otro impuesto a espectáculos? Se confirma con un contador | ITBIS del 18 % incluido en el precio | S5 |
 | ¿El cliente puede cancelar? ¿Con qué plazo? | Sí, hasta 120 minutos antes, sin devolver el cargo por servicio | S10 |
-| ¿Qué pasarela de pago? | Simulada, y Stripe en modo de prueba | S10, si el cobro será real |
-| ¿El país exige factura electrónica por cada entrada? | Se deja para la fase 2 | Fase E |
-| ¿Quieres el cuadrante de personal? | No se hace | El final de la fase D |
+| ¿Qué pasarela de pago? | Simulada, y Stripe en modo de prueba. Para cobrar de verdad, AZUL | S10, si el cobro será real |
+| ¿Qué piden de verdad las ofertas de ERP que te interesan? Mira 20 | El orden de la sección 5 | El final de la fase D |
 
-Las 20 preguntas completas están en [01 §15](analisis/01-dominio-y-reglas-de-negocio.md#15-preguntas-abiertas-para-el-dueño-del-producto).
+**Ya respondido:** República Dominicana, pesos, factura electrónica obligatoria y perfil ERP. Las 20 preguntas completas están en [01 §15](analisis/01-dominio-y-reglas-de-negocio.md#15-preguntas-abiertas-para-el-dueño-del-producto).
 
 ## 9. Riesgos
 
@@ -231,9 +237,10 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 | [04 · Java y comparativa](analisis/04-migracion-java-y-comparativa-stacks.md) | Empieces con Spring Boot |
 | [05 · Frontend React](analisis/05-frontend-react.md) | Hagas una pantalla |
 | [06 · Herramientas, DevOps y seguridad](analisis/06-herramientas-devops-calidad-seguridad.md) | Configures CI, despliegue, seguridad o pruebas |
-| [07 · RRHH y nómina](analisis/07-rrhh-y-nomina.md) | Termines la fase D y te plantees el cuadrante de personal. Antes no hace falta |
+| [07 · RRHH y nómina](analisis/07-rrhh-y-nomina.md) | Empieces el cuadrante de personal. Antes no hace falta |
+| [08 · República Dominicana y ERP](analisis/08-republica-dominicana-y-erp.md) | Toques impuestos, factura electrónica, pagos reales o archivos TXT |
 
-**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05; en personal y nómina, 07. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
+**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05; en personal y nómina, 07; en datos del país y factura electrónica, 08. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
 
 ## 12. Qué está comprobado y qué no
 
@@ -248,6 +255,7 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 - El prototipo del mapa de butacas en React: 12 pruebas, sin fallos de accesibilidad en una sala pequeña.
 - La política de seguridad del navegador, con el servidor web Caddy.
 - Las piezas difíciles del cuadrante, en un laboratorio aparte: 53 pruebas de cálculo y concurrencia, 61 sobre las tablas y 6 de edición en vivo.
+- El cálculo de horas con la ley dominicana, la numeración de facturas sin huecos con 20 conexiones a la vez y la firma del XML.
 
 **Sin comprobar:**
 
@@ -256,4 +264,6 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 - Los avisos en vivo con varias copias de la API a la vez, y con muchos usuarios.
 - La prueba de 1.000 usuarios contra la API: solo se ejecutó contra un simulador, porque la API de reservas aún no existe.
 - PostgreSQL 18 con el esquema completo, el despliegue y la CI en GitHub.
-- Precios de hosting, requisitos legales y fiscales, y qué pasarelas operan en cada país.
+- **Los datos legales y fiscales de República Dominicana.** Salen de un buscador, sin abrir los textos oficiales.
+- La factura electrónica contra la DGII, AZUL, y los formatos de los bancos y de la TSS.
+- Precios de hosting.

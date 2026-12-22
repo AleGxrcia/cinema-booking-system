@@ -1325,8 +1325,8 @@ sequenceDiagram
 
 - **`TimeProvider`** inyectado (en .NET 8+ está en el framework; en tests, `FakeTimeProvider` de `Microsoft.Extensions.TimeProvider.Testing`). Prohibido `DateTime.Now`/`UtcNow` en Domain y Application (regla de arquitectura).
 - **BD:** `timestamptz` para los instantes. Npgsql 6+ **rechaza** escribir un `DateTime` con `Kind` `Local` o `Unspecified` en `timestamptz`, así que se usa `DateTimeOffset` o `DateTime` UTC. `DateOnly` para `business_date` y `TimeOnly` para los horarios de apertura.
-- **Funciones:** se guarda `starts_at_utc` + `starts_at_local` + `time_zone_id` (IANA, por ejemplo `America/Bogota`, `America/Mexico_City`, `Europe/Madrid`). La conversión se hace con `TimeZoneInfo.FindSystemTimeZoneById` (IANA funciona en Linux y en Windows con .NET 6+ e ICU). Para detectar horas inexistentes o ambiguas por el cambio de horario: `tz.IsInvalidTime(local)` / `tz.IsAmbiguousTime(local)` (o NodaTime, Apache-2.0, si se quiere un modelo más estricto).
-- **Contenedores:** las imágenes *alpine* o *chiseled* necesitan datos `tzdata`/ICU. Verificar con un test de humo que `FindSystemTimeZoneById("America/Bogota")` funciona dentro de la imagen.
+- **Funciones:** se guarda `starts_at_utc` + `starts_at_local` + `time_zone_id` (IANA, por ejemplo `America/Santo_Domingo`, `America/Mexico_City`, `Europe/Madrid`). La conversión se hace con `TimeZoneInfo.FindSystemTimeZoneById` (IANA funciona en Linux y en Windows con .NET 6+ e ICU). Para detectar horas inexistentes o ambiguas por el cambio de horario: `tz.IsInvalidTime(local)` / `tz.IsAmbiguousTime(local)` (o NodaTime, Apache-2.0, si se quiere un modelo más estricto).
+- **Contenedores:** las imágenes *alpine* o *chiseled* necesitan datos `tzdata`/ICU. Verificar con un test de humo que `FindSystemTimeZoneById("America/Santo_Domingo")` funciona dentro de la imagen.
 
 ### 9.9 Observabilidad y operación
 

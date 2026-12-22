@@ -1362,7 +1362,7 @@ Compilan, parecen funcionar y rompen la paridad. Las cuatro primeras aparecieron
 | Orden de UUID | `UUID.compareTo` de Java no ordena como PostgreSQL | Ordenar en SQL, nunca en Java |
 | Mayúsculas en rutas | ASP.NET Core acepta `/API/V1/Movies`; Spring responde `404` | Rutas siempre en minúsculas |
 | Textos de validación | Cada librería redacta distinto | Comparar `code` y campos, nunca el texto |
-| Escala de decimales | `58000` y `58000.00` son el mismo importe | Comparar como número |
+| Escala de decimales | `580` y `580.00` son el mismo importe | Comparar como número |
 | Campos ausentes ✔ | Un `int` que no llega vale `0` en .NET. Jackson 3 rechaza la petición con un `400` que no dice qué campo falta | `Integer` + `@NotNull` en Java; `int?` + validador en .NET |
 
 ### 6.6 Riesgos

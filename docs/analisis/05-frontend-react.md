@@ -283,7 +283,7 @@ i18next interpreta el punto como separador de niveles. Los códigos llevan punto
 **Fechas:** la hora se muestra siempre en la zona del cine, no en la del navegador (RN-USR-014).
 
 ```ts
-export const formatShowtime = (utc: string, timeZone: string, locale = 'es-CO') =>
+export const formatShowtime = (utc: string, timeZone: string, locale = 'es-DO') =>
   new Intl.DateTimeFormat(locale, {
     timeZone, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
   }).format(new Date(utc));
@@ -291,10 +291,10 @@ export const formatShowtime = (utc: string, timeZone: string, locale = 'es-CO') 
 
 Dos trampas, comprobadas en Node ✅:
 
-- `new Date('2026-12-21')` se interpreta en UTC. En Bogotá da el **20 de diciembre a las 19:00**. `businessDate` se trata siempre como texto `YYYY-MM-DD`, nunca como `Date`.
+- `new Date('2026-12-21')` se interpreta en UTC. En Santo Domingo da el **20 de diciembre a las 20:00**. `businessDate` se trata siempre como texto `YYYY-MM-DD`, nunca como `Date`.
 - Una función del sábado 26 a las 00:30 pertenece a la cartelera del **viernes 25** (RN-SHW-011). Hay que mostrar la fecha real y la etiqueta "Trasnoche", o el cliente llegará un día antes.
 
-**Dinero:** la API envía `{ amount, currency }` y el frontend **solo formatea**. No calcula totales ni impuestos (RN-PAY-001). `Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP' })` produce `$ 28.000` ✅.
+**Dinero:** la API envía `{ amount, currency }` y el frontend **solo formatea**. No calcula totales ni impuestos (RN-PAY-001). `Intl.NumberFormat('es-DO', { style: 'currency', currency: 'DOP' })` produce `RD$280.00` ✅.
 
 ### 2.6 Autenticación
 
@@ -734,7 +734,7 @@ El cine y la fecha van en la URL para poder compartir el enlace y para que el bo
 ├──────────────────────────────────┤
 │ ┌──────┐ La casa del río         │
 │ │póster│ 118 min · +12 · Drama   │
-│ │      │ 2D Doblada  desde $18.000│
+│ │      │ 2D Doblada  desde  RD$180│
 │ └──────┘ [16:10] [18:40] [21:05] │
 │          3D Subtitulada          │
 │          [19:30] [00:30 Trasn.]  │
@@ -773,10 +773,10 @@ El cine y la fecha van en la URL para poder compartir el enlace y para que el bo
 ┌──────────────────────────────────┐
 │ ‹  Tus boletos        ⏱ 06:42    │
 ├──────────────────────────────────┤
-│ F11 VIP   [Adulto       ▾] 28.000│
-│ F12 VIP   [Niño (≤ 11)  ▾] 22.000│
-│ Cargo por servicio (2)      4.000│
-│ Total                     $54.000│
+│ F11 VIP   [Adulto       ▾] 280.00│
+│ F12 VIP   [Niño (≤ 11)  ▾] 220.00│
+│ Cargo por servicio (2)      40.00│
+│ Total                   RD$540.00│
 │ Impuestos incluidos              │
 ├──────────────────────────────────┤
 │ Correo   [____________________]  │
@@ -784,7 +784,7 @@ El cine y la fecha van en la URL para poder compartir el enlace y para que el bo
 │ ☐ Acepto los términos            │
 │ ☐ Quiero recibir novedades       │
 │ ☐ Entiendo que se pedirá documento│
-│ [       Pagar $54.000          ] │
+│ [       Pagar RD$540.00        ] │
 │ Pagarás en la página segura del  │
 │ proveedor de pagos.              │
 └──────────────────────────────────┘
