@@ -423,6 +423,8 @@ CREATE TABLE <modulo>.audit_log (
 CREATE INDEX ix_audit_entity ON <modulo>.audit_log (entity, entity_id, occurred_at DESC);
 ```
 
+**Los datos personales no entran en `before` ni en `after`.** El interceptor guarda `***` en las propiedades marcadas como personales: `email`, `full_name` y `phone` en Users, `contact_email`, `contact_name` y `contact_phone` en Bookings, y `recipient` en Notifications. Se ve que cambiaron, pero no su valor. Sin esto, al anonimizar una cuenta (RN-USR-010) su correo seguiría en la auditoría. Una prueba edita una cuenta y comprueba que el correo no aparece en `audit_log`.
+
 ### 3.5 Dinero
 
 Compilado y ejecutado con los números de 01 Anexo B (total de 58000 COP; 12345,5 COP redondeado a la centena da 12300; sumar COP y EUR lanza excepción):
@@ -1831,6 +1833,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 |---|---|---|---|
 | **F2** «Operar un complejo completo» (01 §11.2) | Taquilla y caja, reprogramación y canje, programación semanal, reportes de taquilla, festivos y cortesías, butaca huérfana, 2FA, conciliación, facturación electrónica | `channel` en la reserva; `ShowtimeRescheduledV1`; `business_date`; reglas de precio extensibles; `token_version` | ≈ 10–14 sprints, muy aproximado |
 | **F3** «Crecer el ingreso por cliente» (01 §11.3) | Promociones, fidelización, dulcería, tarjetas regalo, check-in sin conexión, contracargos, liquidación a distribuidoras | La cotización guarda sus pasos; el QR se verifica sin BD; los reembolsos admiten importes parciales | Sin estimar |
+| **Opcional, después de S14** · Personal y cuadrante ([07 §18](07-rrhh-y-nomina.md#18-diseño-técnico-en-net-y-coste)) | Versión mínima: necesidad de personal según la programación, cuadrante con dos editores en vivo y clasificador de horas. Completa: además, contratos, marcajes, ausencias y prenómina. Sin nómina en dinero | `business_date` y `occupied_until_utc` en las funciones; corte del día y país en los complejos | Mínima, 125 h; completa, 348 h (backend y frontend). No cuenta en los totales de este plan |
 
 **Orden recomendado para F2:** (1) reportes de taquilla, que son lo que el cine necesita a diario; (2) reprogramación; (3) taquilla; (4) conciliación. La facturación electrónica se adelanta al MVP si el país la exige (Q-04).
 
@@ -1866,7 +1869,7 @@ Se detallan cuando el MVP esté funcionando: lo que se aprenda cambiará las pri
 | USR-01 | Perfil local al primer acceso, permisos como *claims* y `GET /me` | Must | M | 12 | S1 | STB-07 | RN-USR-002, 005 |
 | USR-02 | El Admin asigna roles por complejo; primer Admin por configuración | Must | M | 8 | S2 | USR-01 | RN-USR-005, 006 |
 | USR-03 | Matriz de permisos y guardia de alcance por complejo | Must | M | 8 | S2 | USR-02 | RN-USR-006, 007 |
-| USR-04 | Interceptor de auditoría y `GET /admin/audit-log` | Must | M | 6 | S2 | STB-11 | RN-USR-008, RN-PRC-019 |
+| USR-04 | Interceptor de auditoría, con los datos personales ocultos (§3.4), y `GET /admin/audit-log` | Must | M | 6 | S2 | STB-11 | RN-USR-008, 010, RN-PRC-019 |
 | USR-05 | Consentimientos de la cuenta y en el checkout | Must | S | 2 | S10 | USR-01 | RN-USR-009 |
 
 ### EP-02 Movies — 14 h

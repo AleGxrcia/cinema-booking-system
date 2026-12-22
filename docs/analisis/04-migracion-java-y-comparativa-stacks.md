@@ -1396,6 +1396,8 @@ Compilan, parecen funcionar y rompen la paridad. Las cuatro primeras aparecieron
 | 9 | Spring Modulith: límites, eventos, reintentos | `contracts` y un evento entre módulos | docs.spring.io/spring-modulith |
 | 10 | Concurrencia, hilos virtuales y WebSocket con STOMP | Bloqueo de butacas y mapa en vivo. **Fin de J1** | Guía de concurrencia de dev.java |
 
+**Si algún día haces el cuadrante de personal**, el clasificador de horas ([07 §7](07-rrhh-y-nomina.md#7-motores-de-cálculo)) es la mejor pieza para repetir en Java: no necesita base de datos ni Spring, obliga a usar `java.time` de verdad y los mismos casos en JSON prueban las dos versiones.
+
 También merece la pena **Spring Academy** (spring.academy), el sitio de formación del equipo de Spring. Baeldung es muy útil para dudas puntuales, pero comprueba siempre para qué versión de Boot está escrito el artículo.
 
 **Herramientas del día a día:** IntelliJ IDEA (si usas Rider, los atajos son los mismos), SDKMAN! para cambiar de JDK y `./mvnw` en lugar de instalar Maven.

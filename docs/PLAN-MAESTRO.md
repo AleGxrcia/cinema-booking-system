@@ -1,6 +1,6 @@
 # Plan maestro · Cinema Booking System
 
-> **Empieza aquí.** Este documento resume seis análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-21, sobre el commit `2b66f77`.
+> **Empieza aquí.** Este documento resume siete análisis detallados y dice qué hacer, en qué orden y por qué. Fecha: 2026-12-21, sobre el commit `2b66f77`.
 > Cada tema enlaza con su documento. No hace falta leerlos enteros antes de empezar: se consultan cuando toque.
 
 ## Índice
@@ -66,6 +66,7 @@ Son errores concretos y localizados. **No hace falta reescribir el proyecto.**
 | **¿Usuarios y contraseñas?** | **Keycloak** autentica. Los roles y permisos viven en tu base de datos | No guardas contraseñas, y los permisos por complejo se pueden auditar y probar |
 | **¿Cómo se evita la doble venta?** | Con la clave primaria `(showtime_id, seat_id)` de PostgreSQL | La base de datos lo impide aunque el código falle |
 | **¿Avisos en vivo?** | **SignalR** en .NET: mapa de butacas, resultado del pago y ocupación del cine. En la versión Java, **WebSocket con STOMP** | Es la herramienta propia de .NET para esto y tiene tres usos reales. En Java no existe, y aprender la suya también suma. Si falla, la web sigue consultando cada 15 segundos |
+| **¿RRHH y nómina?** | **Ahora no.** Una versión mínima del cuadrante de personal (125 h) queda como opción al terminar. La nómina, no | El cuadrante sale de la programación del cine y enseña algo nuevo. La nómina se compra hecha, depende de las leyes de cada país y repite lo que Tarifas ya demuestra |
 | **¿Pago?** | En la página de la pasarela. Primero una pasarela simulada; la real, al final | Nunca pasan datos de tarjeta por tu servidor, y no dependes de un tercero para avanzar |
 
 Las 22 decisiones técnicas, con sus alternativas, están en [03 §1.2](analisis/03-plan-implementacion-dotnet.md#12-decisiones). La comparación puntuada de .NET, Spring Boot, Quarkus y NestJS está en [04 §1.3](analisis/04-migracion-java-y-comparativa-stacks.md#13-matriz-de-decisión-ponderada).
@@ -135,6 +136,16 @@ Tu división original tenía cinco módulos. Un cine necesita ocho:
 
 **El objetivo es portafolio, así que el final previsto es la fase D**, pasando antes por la **Demo**. Haz primero las pantallas de cartelera, butacas y compra, y deja el panel de administración para después. Así tienes algo que enseñar meses antes, y nada de lo que hagas se tira. Con ese orden cambian las fechas de las fases A, B y C de la tabla anterior, pero no el total de horas.
 
+### Después del final: qué añadir, si queda tiempo
+
+Nada de esto cuenta en las horas anteriores. El orden es el recomendado, y cada cosa es útil por sí sola:
+
+1. **Java, J0 y J1** (60–80 h), si no los hiciste por el camino. Es lo que más aporta por hora.
+2. **Reportes de taquilla**, lo primero de la fase 2 (03 §7).
+3. **Cuadrante de personal** (125 h, unas 8 semanas). Programas un estreno, el sistema avisa de que a las 19:00 falta gente y dos gerentes la asignan a la vez desde dos pantallas. Si intentan usar a la misma persona, solo uno puede.
+
+El módulo de RRHH completo son 348 h, un 35 % más de proyecto, y el resto son sobre todo fichas y aprobaciones. La nómina suma entre 265 y 400 h más, y mantenerla al día cada año. **Pasa el cuadrante por delante de los reportes si buscas trabajo en empresas de ERP, RRHH o control horario.** Todo el análisis, con las demás señales que cambiarían esta decisión, está en [07 §1](analisis/07-rrhh-y-nomina.md#1-conviene).
+
 ### La regla que evita repetir la historia
 
 Se fusionaron 21 PR sin que ningún caso de uso funcionara. A partir de ahora: **si no se puede enseñar funcionando, no está hecho.** Cada sprint de dos semanas termina en una demo de tres minutos.
@@ -183,6 +194,7 @@ El plan usa un valor por defecto en cada caso, así que **nada de esto te impide
 | ¿El cliente puede cancelar? ¿Con qué plazo? | Sí, hasta 120 minutos antes, sin devolver el cargo por servicio | S10 |
 | ¿Qué pasarela de pago? | Simulada, y Stripe en modo de prueba | S10, si el cobro será real |
 | ¿El país exige factura electrónica por cada entrada? | Se deja para la fase 2 | Fase E |
+| ¿Quieres el cuadrante de personal? | No se hace | El final de la fase D |
 
 Las 20 preguntas completas están en [01 §15](analisis/01-dominio-y-reglas-de-negocio.md#15-preguntas-abiertas-para-el-dueño-del-producto).
 
@@ -219,8 +231,9 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 | [04 · Java y comparativa](analisis/04-migracion-java-y-comparativa-stacks.md) | Empieces con Spring Boot |
 | [05 · Frontend React](analisis/05-frontend-react.md) | Hagas una pantalla |
 | [06 · Herramientas, DevOps y seguridad](analisis/06-herramientas-devops-calidad-seguridad.md) | Configures CI, despliegue, seguridad o pruebas |
+| [07 · RRHH y nómina](analisis/07-rrhh-y-nomina.md) | Termines la fase D y te plantees el cuadrante de personal. Antes no hace falta |
 
-**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
+**Si dos documentos se contradicen:** en reglas de negocio manda 01; en API, tablas, eventos y calendario del backend, 03; en herramientas y despliegue, 06; en pantallas, 05; en personal y nómina, 07. El documento 02 es una foto del código actual, y su nota inicial lista lo que quedó superado.
 
 ## 12. Qué está comprobado y qué no
 
@@ -234,6 +247,7 @@ La siguiente meta es desactivar un género, volver a leerlo de la base de datos 
 - Los avisos en vivo en Chromium, a través de Caddy, contra SignalR y contra Spring: se recuperan de un corte y de un reinicio de la API en uno o dos segundos una vez que vuelve.
 - El prototipo del mapa de butacas en React: 12 pruebas, sin fallos de accesibilidad en una sala pequeña.
 - La política de seguridad del navegador, con el servidor web Caddy.
+- Las piezas difíciles del cuadrante, en un laboratorio aparte: 53 pruebas de cálculo y concurrencia, 61 sobre las tablas y 6 de edición en vivo.
 
 **Sin comprobar:**
 
