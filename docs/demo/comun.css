@@ -125,4 +125,3 @@
 .dark{background:var(--panel)}
 @media(max-width:679px){.scen{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px 6px;margin-block:6px 14px}.auto{margin-top:14px}.scen .btn{flex:none}.bench .cap{display:none}#views button{padding-inline:10px}}
 @media(max-width:700px){table{font-size:var(--text-control)}.stack thead{display:none}.stack tr{display:grid;padding-block:14px;border-top:1px solid var(--line)}.stack td{border:0;padding:4px 0;width:auto!important}.stack td:not(:first-child)::before{content:attr(data-l);display:block;font-size:var(--text-micro);color:var(--soft);font-weight:600}.ph,.trace{height:min(704px,calc(100svh - 100px));min-height:600px}.facts{grid-template-columns:1fr 1fr}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
