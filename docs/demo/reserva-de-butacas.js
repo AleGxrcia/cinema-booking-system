@@ -5,7 +5,7 @@ addDemo({ id: 'reserva', tab: 'Reserva', raw: true, html: `
   <p class="lead">Dos personas compran para la misma función. Toca las butacas como en la app real y mira qué viaja al servidor, qué se guarda y qué ve la otra persona.</p>
   <p class="auto" id="auto">O deja que la demo lo haga sola:</p>
   <div class="row scen" id="scen" role="group" aria-labelledby="auto">
-    <button class="btn go" data-s="ok">Compra completa</button>
+    <button class="btn on" data-s="ok">Compra completa</button>
     <button class="btn" data-s="live">Otra persona se adelanta</button>
     <button class="btn" data-s="race">Los dos a la vez</button>
     <button class="btn" data-s="ttl">Se acaba el tiempo</button>
@@ -270,7 +270,7 @@ class Client {
   }
   go(view, extra) { this.view = view; this.extra = extra; this.busy = false; this.sm?.destroy(); this.sm = null; this.render(); }
   toast(t) { $('.toast', this.el)?.remove(); clearTimeout(this.tt); if (!t) return; const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; this.el.append(d); say(t); this.tt = setTimeout(() => d.remove(), 5200); }
-  sheet(title, text, yes, no) { this.closeSheet(); const d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><p>${esc(text)}</p><button class="btn go wide" data-a="yes">${yes}</button><button class="btn wide" data-a="nope">${no}</button></div>`; this.el.append(d); $('button', d).focus({ preventScroll: true }); }
+  sheet(title, text, yes, no) { this.closeSheet(); const d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><p>${esc(text)}</p><button class="btn main wide" data-a="yes">${yes}</button><button class="btn wide" data-a="nope">${no}</button></div>`; this.el.append(d); $('button', d).focus({ preventScroll: true }); }
   closeSheet() { $('.sheet', this.el)?.remove(); }
 
   async openShow(id, keep, quiet) {
@@ -369,19 +369,19 @@ class Client {
   }
   head(title, sub, right = '') { return `<header>${ico('back', 'back', 'Volver')}<div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>${right}</header>`; }
   render() {
-    const s = this.showId && this.show, when = s && `${shortDay(s.day)}, ${s.time} · ${s.room.name}`, clock = `<span class="clock" aria-label="Tiempo restante">${mmss(this.left)}</span>`, el = this.el;
+    const s = this.showId && this.show, when = s && `${shortDay(s.day)}, ${h12(s.time)} · ${s.room.name}`, clock = `<span class="clock" aria-label="Tiempo restante">${mmss(this.left)}</span>`, el = this.el;
     if (this.view === 'films') {
       const f = FILMS[0];
       el.innerHTML = `<div class="bd"><div class="hero">${`<svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg>`}<div><h3>Cine Andino</h3><p style="font-size:15px">Santo Domingo</p></div></div>
         <div class="days" role="group" aria-label="Día">${DAYS.map((d, i) => `<button data-a="day:${i}" aria-pressed="${i === this.day}">${i ? new Intl.DateTimeFormat('es-DO', { weekday: 'long' }).format(d) : 'mañana'}<b>${d.getDate()}</b></button>`).join('')}</div>
-        ${FILMS.map(f => `<article class="film"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg><div><h3>${f.title}</h3><p>${f.info}</p><div class="times">${billboard(f, this.day).map(([t, r, x, i]) => `<button class="${ROOMS[r].theme}" data-a="show:${this.day}|${f.id}|${i}"><b>${t}</b>${ROOMS[r].name}, ${x.split(' ')[0]}</button>`).join('')}</div></div></article>`).join('')}</div>`;
+        ${FILMS.map(f => `<article class="film"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#${f.art}" width="200" height="300"/></svg><div><h3>${f.title}</h3><p>${f.info}</p><div class="times">${billboard(f, this.day).map(([t, r, x, i]) => `<button class="${ROOMS[r].theme}" data-a="show:${this.day}|${f.id}|${i}"><b>${h12(t)}</b>${ROOMS[r].name}, ${x.split(' ')[0]}</button>`).join('')}</div></div></article>`).join('')}</div>`;
     } else if (this.view === 'map') {
       const L = s.layout, types = [...new Set(L.seats.map(x => x.seatType))];
       const main = types.filter(t => !/W|C/.test(t[0]));
       el.innerHTML = this.head(s.film.title, when, ico('big', 'zoom', 'Ampliar o reducir la sala')) + `<div class="bd map ${s.room.theme}"><div class="m"></div><p class="hint"></p>
         <div class="key">${main.map((t, i) => `<span><i class="${t === 'Preferred' ? 'P' : 'n'}">${use(s.room.style)}</i>${t === 'Preferred' ? 'Preferente' : s.room.styleName}</span>`).join('')}${L.seats.some(x => x.seatType === 'WheelchairSpace') ? `<span><i class="wc" style="--c:40px">${use('ico-w')}</i>Silla de ruedas</span><span><i class="wc" style="--c:40px">${use('ico-c')}</i>Acompañante</span>` : ''}
         <span><i>${use(s.room.style)}</i>Libre</span><span><i class="on">${use(s.room.style)}</i>Elegida</span><span><i class="x">${use(s.room.style)}</i>Ocupada</span></div></div>
-        <footer><div class="row"><p class="pick" aria-live="polite"></p><button class="btn buy" data-a="next">Continuar</button></div></footer>`;
+        <footer><div class="row"><p class="pick" aria-live="polite"></p><button class="btn main" data-a="next">Continuar</button></div></footer>`;
       this.sm = new SeatMap($('.m', el), s.room, L, { onTap: x => this.tap(x), label: `Butacas de la ${s.room.name}` });
       const sync = () => { const b = $('[data-a=zoom]', el); b.style.visibility = this.sm?.canZoom ? '' : 'hidden'; $('svg', b).innerHTML = icon[this.sm?.big ? 'small' : 'big']; $('.hint', el).textContent = this.sm?.small ? 'Toca la sala para acercarte y elegir' : ''; $('.hint', el).hidden = !this.sm?.small; };
       this.sm.onsize = sync; sync(); this.paint();
@@ -391,19 +391,19 @@ class Client {
         <dl class="sum"><dt>Cargo por servicio (${v.lines.length})</dt><dd>${money(t.serviceFee)}</dd><dt>ITBIS incluido</dt><dd>${money(t.tax)}</dd><dt class="t">Total</dt><dd class="t">${money(t.total)}</dd></dl>
         <label class="fld" for="${this.id}-em">Correo para enviarte los boletos<input id="${this.id}-em" type="email" required value="${esc(keepEmail)}"></label>
         <label class="chk"><input type="checkbox" class="terms" id="${this.id}-ok" ${this.terms ? 'checked' : ''}>Acepto los términos de compra</label></div>
-        <footer><button class="btn buy wide" data-a="pay">Pagar ${money(t.total)}</button></footer>`;
+        <footer><button class="btn main wide" data-a="pay">Pagar ${money(t.total)}</button></footer>`;
     } else if (this.view === 'bank') {
       const v = server.view(this.booking);
-      el.innerHTML = `<div class="bank"><p>Página del banco, simulada</p><p class="amt">${money(v.totals.total)}</p><p>Cine Andino · ${v.lines.length} boletos</p><p>En la app real, aquí termina nuestra web y empieza la del proveedor de pagos. La tarjeta se escribe allí.</p><span style="flex:1"></span><button class="btn go wide" data-a="bank:ok">Aprobar el pago</button><button class="btn wide" data-a="bank:no">Rechazar la tarjeta</button><button class="btn wide" data-a="unpay">Volver al cine</button></div>`;
+      el.innerHTML = `<div class="bank"><p>Página del banco, simulada</p><p class="amt">${money(v.totals.total)}</p><p>Cine Andino · ${v.lines.length} boletos</p><p>En la app real, aquí termina nuestra web y empieza la del proveedor de pagos. La tarjeta se escribe allí.</p><span style="flex:1"></span><button class="btn main wide" data-a="bank:ok">Aprobar el pago</button><button class="btn wide" data-a="bank:no">Rechazar la tarjeta</button><button class="btn wide" data-a="unpay">Volver al cine</button></div>`;
     } else if (this.view === 'wait') {
       el.innerHTML = `<div class="mid"><div class="spin"></div><h3>Confirmando tu pago</h3><p>No cierres esta pantalla. Si tardamos, te escribimos al correo.</p></div>`;
     } else if (this.view === 'done') {
       const b = this.booking;
-      el.innerHTML = `<header><div><h3>Listo, disfruta la película</h3><p>Los boletos también van a ${esc(this.email)}</p></div></header><div class="bd"><div class="tks" tabindex="0" aria-label="Boletos">${b.tickets.map(t => `<article class="tk"><div class="art"><svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${s.film.art}" width="200" height="300"/></svg></div><div class="tx"><h3>${s.film.title}</h3><p>${dayName(s.day)}, ${s.time} · ${s.format}</p><div class="big3"><span>Sala<b>${s.room.name.slice(5)}</b></span><span>Butaca<b>${t.seat.label}</b></span><span>Boleto<b>${TICKETS[t.type].split(' (')[0]}</b></span></div></div><div class="cut"><i></i></div><div class="qr">${qrSvg(t.qr, t.seat.label)}<code>${b.code}</code></div></article>`).join('')}</div></div><footer><button class="btn wide" data-a="home">Volver a la cartelera</button></footer>`;
+      el.innerHTML = `<header><div><h3>Listo, disfruta la película</h3><p>Los boletos también van a ${esc(this.email)}</p></div></header><div class="bd"><div class="tks" tabindex="0" aria-label="Boletos">${b.tickets.map(t => `<article class="tk"><div class="art"><svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${s.film.art}" width="200" height="300"/></svg></div><div class="tx"><h3>${s.film.title}</h3><p>${dayName(s.day)}, ${h12(s.time)} · ${s.format}</p><div class="big3"><span>Sala<b>${s.room.name.slice(5)}</b></span><span>Butaca<b>${t.seat.label}</b></span><span>Boleto<b>${TICKETS[t.type].split(' (')[0]}</b></span></div></div><div class="cut"><i></i></div><div class="qr">${qrSvg(t.qr, t.seat.label)}<code>${b.code}</code></div></article>`).join('')}</div></div><footer><button class="btn wide" data-a="home">Volver a la cartelera</button></footer>`;
     } else if (this.view === 'refund') {
-      el.innerHTML = `<div class="mid"><h3>Te devolvemos el dinero</h3><p>El pago llegó cuando otra persona ya tenía tus butacas. Devolvemos el 100 %, sin que tengas que pedirlo.</p><button class="btn go" data-a="again">Elegir otras butacas</button></div>`;
+      el.innerHTML = `<div class="mid"><h3>Te devolvemos el dinero</h3><p>El pago llegó cuando otra persona ya tenía tus butacas. Devolvemos el 100 %, sin que tengas que pedirlo.</p><button class="btn main" data-a="again">Elegir otras butacas</button></div>`;
     } else if (this.view === 'expired') {
-      el.innerHTML = `<div class="mid"><h3>Se acabó el tiempo</h3><p>Tus butacas volvieron a estar libres para todos. No se te cobró nada.</p><button class="btn go" data-a="again">Volver a elegir</button></div>`;
+      el.innerHTML = `<div class="mid"><h3>Se acabó el tiempo</h3><p>Tus butacas volvieron a estar libres para todos. No se te cobró nada.</p><button class="btn main" data-a="again">Volver a elegir</button></div>`;
     }
   }
 }
@@ -463,7 +463,7 @@ const PLAY = {
 };
 $('#scen').onclick = async e => {
   const k = e.target.dataset.s; if (!k || running) return;
-  running = true; document.querySelectorAll('#scen button').forEach(b => { b.disabled = true; b.classList.toggle('go', b === e.target); });
+  running = true; document.querySelectorAll('#scen button').forEach(b => { b.disabled = true; b.classList.toggle('on', b === e.target); });
   try { await PLAY[k](); } finally { running = false; document.querySelectorAll('#scen button').forEach(b => b.disabled = false); }
 };
 

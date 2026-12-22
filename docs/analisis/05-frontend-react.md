@@ -294,6 +294,8 @@ Dos trampas, comprobadas en Node ✅:
 - `new Date('2026-12-21')` se interpreta en UTC. En Santo Domingo da el **20 de diciembre a las 20:00**. `businessDate` se trata siempre como texto `YYYY-MM-DD`, nunca como `Date`.
 - Una función del sábado 26 a las 00:30 pertenece a la cartelera del **viernes 25** (RN-SHW-011). Hay que mostrar la fecha real y la etiqueta "Trasnoche", o el cliente llegará un día antes.
 
+`es-DO` da 12 horas, «6:40 p. m.», que es lo que ve el público. En `door` y `backoffice` se añade `hourCycle: 'h23'` ([11 §8](11-identidad-visual.md#8-textos-y-datos)).
+
 **Dinero:** la API envía `{ amount, currency }` y el frontend **solo formatea**. No calcula totales ni impuestos (RN-PAY-001). `Intl.NumberFormat('es-DO', { style: 'currency', currency: 'DOP' })` produce `RD$280.00` ✅.
 
 ### 2.6 Autenticación
@@ -1153,24 +1155,12 @@ apps/web/src/
 
 ### 6.2 Sistema de diseño
 
-Tokens en CSS, con el formato de Tailwind 4 🔶:
+**La guía completa está en [11](11-identidad-visual.md):** color, letra, piezas, pantallas y textos. Aquí, solo cómo se conecta:
 
-```css
-@import "tailwindcss";
-
-@theme {
-  --color-bg: #0c0b0a;
-  --color-panel: #171513;
-  --color-ink: #f6f2ec;
-  --color-soft: #b4aca2;
-  --color-action: #e3203b;   /* butaca elegida y botón de comprar */
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
-}
-```
-
-- Componentes de shadcn/ui para el MVP: `button`, `input`, `select`, `dialog`, `form`, `table`, `tabs`, `sonner`, `skeleton` y `badge`. No instales el catálogo entero.
+- `packages/ui` importa [`theme.css`](../identidad/theme.css), que apaga la paleta de fábrica de Tailwind y traduce los nombres de shadcn/ui ✅. Se genera desde [`tokens.json`](../identidad/tokens.json).
+- Componentes de shadcn/ui para el MVP: `button`, `input`, `select`, `dialog`, `form`, `table`, `tabs`, `sonner`, `skeleton` y `badge`. No instales el catálogo entero. `button` se sustituye por el de [11 §10](11-identidad-visual.md#10-en-el-código).
+- **Las tres aplicaciones son oscuras, con un solo tema.** También el backoffice.
 - Comprueba el contraste con axe en cada pantalla nueva.
-- **`web` y `door` son oscuras desde el principio, con un solo tema.** El backoffice puede ser claro. Los colores definitivos de la compra y los de cada sala están en [09 §3](09-demo-visual-y-flujo-de-reserva.md#3-lenguaje-visual).
 - **Mantine** 📦 9.9.1 es la alternativa razonable para el backoffice si prefieres no montar tablas y fechas a mano. Elige una sola librería para todo; no mezcles.
 
 ### 6.3 Accesibilidad: WCAG 2.2 AA
@@ -1343,7 +1333,8 @@ Sprints de dos semanas a unas 35 horas. Son **estimaciones previas, sin datos de
 - Tiene estados de carga, vacío y error.
 - Se maneja con teclado, y axe no encuentra infracciones.
 - Funciona a 360 px de ancho.
-- Muestra las horas en la zona del cine.
+- Muestra las horas en la zona del cine: 6:40 p. m. al público y 18:40 al personal.
+- Cumple la lista visual de [11 §10](11-identidad-visual.md#10-en-el-código).
 - Los textos están en los archivos de traducción.
 - Tiene una prueba de componente del caso feliz y otra de un error.
 

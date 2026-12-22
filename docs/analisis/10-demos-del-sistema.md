@@ -31,7 +31,7 @@ Diez demos y un mapa que las une: [`docs/demo/index.html`](../demo/index.html), 
 
 **Se hablan entre sí.** Lo que compras en Reserva aparece en Puerta, Factura, Cierre y Reembolsos. Una función publicada en Programación sale en la cartelera y cambia la gente que pide el Cuadrante. Un precio publicado en Tarifas es el que se cobra.
 
-**Para una entrevista de ERP,** este orden dura unos cinco minutos: comprar dos entradas en **Reserva**, ver la factura en **Factura** con la DGII apagada y encendida, cruzarlo todo en **Cierre** y acabar en **Archivos TXT** intentando pagar dos veces.
+**Para una entrevista de ERP,** este orden dura unos cinco minutos: comprar dos boletos en **Reserva**, ver la factura en **Factura** con la DGII apagada y encendida, cruzarlo todo en **Cierre** y acabar en **Archivos TXT** intentando pagar dos veces.
 
 ---
 
@@ -41,7 +41,9 @@ Archivos sueltos, sin compilar, en [`docs/demo`](../demo):
 
 | Archivo | Contenido |
 |---|---|
-| `comun.js`, `comun.css` | Salas, mapa de butacas, motor de precios, colores y la vista «por dentro» |
+| `tokens.css` | Colores, letra y medidas. Se genera desde [`tokens.json`](../identidad/tokens.json) |
+| `componentes.css` | Las piezas del [sistema visual](11-identidad-visual.md) |
+| `comun.js`, `comun.css` | Salas, mapa de butacas, motor de precios y la vista «por dentro» |
 | `centro.js`, `centro.css` | Barra de demos y el estado que comparten (`mundo`) |
 | Uno por demo | `salas.js`, `programacion.js`, `tarifas.js`, `reserva-de-butacas.js`, `puerta.js`, `reembolsos.js`, `cierre.js`, `factura.js`, `cuadrante.js`, `archivos.js` |
 

@@ -2,9 +2,9 @@
 addDemo({
   id: 'cuadrante', tab: 'Cuadrante',
   title: 'Quién trabaja mañana, según las funciones',
-  lead: 'Arriba, lo que pide la programación. Abajo, quién lo cubre. Arrastra un turno, pásalo a otra persona o toca un hueco rojo.',
+  lead: 'Arriba, lo que pide la programación. Abajo, quién lo cubre. Arrastra un turno, pásalo a otra persona o toca un hueco sin cubrir.',
   html: `<div data-x="sc"></div>
-    <div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="cap" style="margin:0" data-x="day"></p><span class="row"><span class="note" data-x="here"></span><button class="btn" data-x="fill">Cubrir el mayor hueco</button><button class="btn buy" data-x="pub">Publicar</button></span></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="cap" style="margin:0" data-x="day"></p><span class="row"><span class="note" data-x="here"></span><button class="btn" data-x="fill">Cubrir el mayor hueco</button><button class="btn main" data-x="pub">Publicar</button></span></div>
     <p class="err" data-x="msg" role="status" hidden style="margin-bottom:12px"></p>
     <div class="tl scroll qd" tabindex="0" role="group" aria-label="Necesidad y turnos por hora"><div class="tlin" data-x="tl"></div></div>
     <p class="note tkey"><span><i class="c0"></i>Cubierto</span><span><i class="c1"></i>Falta gente</span><span><i class="nt"></i>Horario nocturno, de 21:00 a 07:00</span></p>
@@ -80,7 +80,7 @@ addDemo({
       inspect(); drawWeek();
     };
     const inspect = () => {
-      const s = shifts.find(s => s.id === sel), box = x('ins'); if (!s) { box.innerHTML = '<h2>Elige un turno</h2><p class="note" style="margin-top:8px">O toca un hueco rojo para crear uno que lo cubra.</p>'; return; }
+      const s = shifts.find(s => s.id === sel), box = x('ins'); if (!s) { box.innerHTML = '<h2>Elige un turno</h2><p class="note" style="margin-top:8px">O toca un hueco sin cubrir para crear uno que lo cubra.</p>'; return; }
       const w = s.who == null ? null : classify(weekOf(s.who)), tip = nearNight(s);
       box.innerHTML = `<h2>${s.who == null ? 'Turno sin asignar' : PEOPLE[s.who].name}</h2><p class="note">${ROLE[s.role][0]}, ${h(len(s))}${night(s.s, s.e) >= LAW.nightShift ? ', nocturno entero' : ''}</p>
         <div class="two mv"><label class="fld">Persona<select id="q-who"><option value="">Sin asignar</option>${RK.map(r => `<optgroup label="${ROLE[r][0]}">${PEOPLE.map((p, i) => p.role === r ? `<option value="${i}" ${i === s.who ? 'selected' : ''}>${p.name}</option>` : '').join('')}</optgroup>`).join('')}</select></label><label class="fld">Puesto<select id="q-role">${RK.map(r => `<option value="${r}" ${r === s.role ? 'selected' : ''}>${ROLE[r][0]}</option>`).join('')}</select></label></div>
@@ -169,7 +169,7 @@ addDemo({
     mundo.on('funciones', () => { if (!busy) { touch(); draw(); } });
     this.onshow = draw; start(); x('day').textContent = `Mañana, ${dayName(TOMORROW)}`; draw();
     requestAnimationFrame(() => { const w = $('.tl', root); if (w.scrollWidth > w.clientWidth) w.scrollTo({ left: 250 }); });
-    trace.start('Toca un hueco rojo o un turno'); trace.step('me', 'api', 'Pide la semana, con las funciones y la gente', 'GET /admin/cinemas/{id}/rosters/{lunes}'); trace.step('api', 'me', `200: faltan manos en ${gaps().length} momentos`, json(gaps().map(g => ({ puesto: ROLE[g.role][0], de: hhmm(g.s), a: hhmm(g.e), faltan: g.miss }))), { reply: true });
+    trace.start('Toca un hueco o un turno'); trace.step('me', 'api', 'Pide la semana, con las funciones y la gente', 'GET /admin/cinemas/{id}/rosters/{lunes}'); trace.step('api', 'me', `200: faltan manos en ${gaps().length} momentos`, json(gaps().map(g => ({ puesto: ROLE[g.role][0], de: hhmm(g.s), a: hhmm(g.e), faltan: g.miss }))), { reply: true });
     root.cua = { classify, night, longest, check, demand, gaps, cover, weekOf, PEOPLE, LAW, dow, nearNight, save, S, get shifts() { return shifts; }, start };
   },
 });

@@ -6,7 +6,7 @@ addDemo({
   html: `<div data-x="sc"></div>
     <div class="cols t2"><div class="panel t-wk"><div class="row" style="justify-content:space-between"><h2>Una semana de precios</h2><span class="note" data-x="who"></span></div><div class="wk" data-x="wk"></div><p class="note" style="margin-top:12px">Toca una casilla para ver cómo se calcula. Con borde claro, lo que cambia respecto a lo publicado.</p></div>
     <div class="panel t-sim" data-x="sim"></div>
-    <div class="panel t-ru"><div class="row" style="justify-content:space-between"><h2>Reglas <span data-x="ver"></span></h2><button class="btn" data-x="add">Añadir regla</button></div><form data-x="form" class="nr" hidden></form><ul class="rl2" data-x="rules"></ul><p class="err no" data-x="err" hidden></p><div class="row" style="margin-top:14px"><button class="btn buy" data-x="pub">Publicar</button><button class="btn" data-x="undo">Descartar cambios</button></div></div>
+    <div class="panel t-ru"><div class="row" style="justify-content:space-between"><h2>Reglas <span data-x="ver"></span></h2><button class="btn" data-x="add">Añadir regla</button></div><form data-x="form" class="nr" hidden></form><ul class="rl2" data-x="rules"></ul><p class="err no" data-x="err" hidden></p><div class="row" style="margin-top:14px"><button class="btn main" data-x="pub">Publicar</button><button class="btn" data-x="undo">Descartar cambios</button></div></div>
     <div class="t-tr" data-x="tr"></div></div>`,
   mount(root) {
     const x = k => $(`[data-x=${k}]`, root), D = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], DL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'], F = ['2D', '3D', 'IMAX'];
@@ -29,14 +29,14 @@ addDemo({
     const drawSim = () => {
       const l = calc(), fee = PRICING.fee, tag = (r, why) => `<li class="${why ? 'lose' : 'win'}"><span>${esc(words(r))}</span><b>${r.kind === 'Surcharge' ? '+' : ''}${r.amount}</b>${why ? `<small>${why}</small>` : ''}</li>`;
       const why = (r, w) => PRICING.spec(r) < PRICING.spec(w) ? `Menos concreta: ${PRICING.spec(r)} condiciones contra ${PRICING.spec(w)}` : r.prio < w.prio ? `Igual de concreta, pero prioridad ${r.prio} contra ${w.prio}` : 'Empata con la que gana: así no se puede publicar';
-      x('sim').innerHTML = `<div class="row pickr" role="group" aria-label="Butaca">${Object.entries(SEAT).map(([k, t]) => `<button class="st3 ${k === 'Vip' ? 'indigo' : k === 'Preferred' ? 'teal' : 'brass'}" data-seat="${k}" aria-pressed="${k === seat}"><i>${use(k === 'Vip' ? 'recliner' : 'rocker')}</i>${t}</button>`).join('')}</div>
+      x('sim').innerHTML = `<div class="row pickr" role="group" aria-label="Butaca">${Object.entries(SEAT).map(([k, t]) => `<button class="st3 ${k === 'Vip' ? 'plum' : k === 'Preferred' ? 'brass P' : 'brass'}" data-seat="${k}" aria-pressed="${k === seat}"><i>${use(k === 'Vip' ? 'recliner' : 'rocker')}</i>${t}</button>`).join('')}</div>
         <div class="tabs" role="group" aria-label="Boleto">${['ADULT', 'CHILD', 'SENIOR'].map(k => `<button data-ticket="${k}" aria-selected="${k === ticket}">${TICKET[k]}</button>`).join('')}</div>
         <p class="note" style="margin-top:14px">${at.format}, ${DL[at.day - 1]}, ${at.part.toLowerCase()}</p>
         ${l.price == null ? `<p class="bigp">Sin precio</p><p class="err no">Ninguna regla cubre este caso. Una función así no se puede publicar.</p>` : `<p class="bigp">${money(l.price + fee)}</p>
         <ol class="why"><li><h3>Precio base</h3><ul>${l.bases.map((r, i) => tag(r, i ? why(r, l.base) : '')).join('')}</ul></li>
         <li><h3>Recargo por la butaca</h3>${l.closed ? '<p class="note">Ninguno: la regla base ya fija este tipo de butaca.</p>' : l.extras.length ? `<ul>${l.extras.map((r, i) => tag(r, i ? why(r, l.extra) : '')).join('')}</ul>` : '<p class="note">Ninguno.</p>'}</li>
         <li><h3>Cargo por servicio</h3><ul><li class="win"><span>Por boleto, solo en línea</span><b>+${fee}</b></li></ul></li></ol>
-        <dl class="hrs" style="border-top:1px solid var(--line);padding-top:12px"><dt>Entrada sin impuesto</dt><dd>${money(cents(l.price - itbis(l.price)))}</dd><dt>ITBIS de la entrada, 18 %</dt><dd>${money(itbis(l.price))}</dd><dt>ITBIS del cargo</dt><dd>${money(itbis(fee))}</dd></dl>`}`;
+        <dl class="hrs" style="border-top:1px solid var(--line);padding-top:12px"><dt>Boleto sin impuesto</dt><dd>${money(cents(l.price - itbis(l.price)))}</dd><dt>ITBIS del boleto, 18 %</dt><dd>${money(itbis(l.price))}</dd><dt>ITBIS del cargo</dt><dd>${money(itbis(fee))}</dd></dl>`}`;
       x('sim').querySelectorAll('[data-seat]').forEach(b => b.onclick = () => { seat = b.dataset.seat; draw(); });
       x('sim').querySelectorAll('[data-ticket]').forEach(b => b.onclick = () => { ticket = b.dataset.ticket; draw(); });
     };
@@ -57,7 +57,7 @@ addDemo({
       <label class="fld">Boleto<select id="t-ticket">${opt(TICKET, 'Todos')}</select></label><label class="fld">Formato<select id="t-format">${opt({ '2D': '2D', '3D': '3D', IMAX: 'IMAX' }, 'Todos')}</select></label>
       <label class="fld">Butaca<select id="t-seat">${opt(SEAT, 'Todas')}</select></label><label class="fld">Franja<select id="t-part">${opt({ Matiné: 'Matiné, hasta las 17:00', Noche: 'Noche, desde las 17:00' }, 'Todo el día')}</select></label></div>
       <fieldset class="dy"><legend>Días. Sin marcar, todos</legend>${D.map((d, i) => `<label><input type="checkbox" value="${i + 1}" id="t-d${i}"><span>${d}</span></label>`).join('')}</fieldset>
-      <label class="fld">Prioridad, solo para desempatar<input id="t-prio" type="number" inputmode="numeric" value="0"></label><p class="err no" id="t-err" hidden></p><button class="btn go">Añadir al borrador</button>`;
+      <label class="fld">Prioridad, solo para desempatar<input id="t-prio" type="number" inputmode="numeric" value="0"></label><p class="err no" id="t-err" hidden></p><button class="btn">Añadir al borrador</button>`;
     $('#t-ticket').value = 'ADULT'; $('#t-format').value = '2D';
     x('add').onclick = () => { form.hidden = !form.hidden; x('add').textContent = form.hidden ? 'Añadir regla' : 'Cerrar'; };
     form.onsubmit = e => {

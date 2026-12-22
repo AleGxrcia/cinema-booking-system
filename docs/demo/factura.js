@@ -4,9 +4,9 @@ addDemo({
   title: 'De la venta a la factura electrónica',
   lead: 'Vender nunca espera a la DGII. Vende, apágala, vuelve a encenderla y mira qué pasa con los números.',
   html: `<div data-x="sc"></div><div class="cols fa">
-    <div class="rcw"><div data-x="rc"></div></div>
+    <div class="rcw" data-x="lit"><div data-x="rc"></div></div>
     <div class="side2"><div class="panel"><div class="row" style="justify-content:space-between"><h2>La DGII, simulada</h2><span class="note" data-x="pend"></span></div><div class="tabs" style="margin-top:12px" role="group" aria-label="Cómo responde la DGII" data-x="dg"><button data-m="ok" aria-selected="true">Acepta</button><button data-m="obs" aria-selected="false">Con observaciones</button><button data-m="no" aria-selected="false">Rechaza</button><button data-m="down" aria-selected="false">No responde</button></div>
-      <div class="row" style="margin-top:14px"><button class="btn buy" data-x="sell">Vender dos entradas</button><button class="btn" data-x="ret">Devolver la elegida</button></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn main" data-x="sell">Vender dos boletos</button><button class="btn" data-x="ret">Devolver la elegida</button></div></div>
       <div class="panel"><h2>Comprobantes</h2><div data-x="seq"></div><ul class="docs" data-x="docs"></ul></div></div>
     <div class="fa-tr" data-x="tr"></div>
     <div class="panel fa-x"><div class="row" style="justify-content:space-between"><h2>Lo que se firma</h2><span data-x="sig"></span></div><p class="note" style="margin:6px 0 10px">Cambia cualquier cosa del XML y la firma deja de valer.</p><textarea id="f-xml" spellcheck="false" autocomplete="off" aria-label="XML de la factura elegida"></textarea><div class="row" style="margin-top:10px"><button class="btn" data-x="back">Volver al original</button></div><p class="note" style="margin-top:10px">XML simplificado, firmado aquí con RSA-SHA256. El de verdad usa el esquema oficial y XML-DSig.</p></div></div>`,
@@ -24,7 +24,7 @@ addDemo({
     const verify = async (t, s) => { await ready; if (!key) return btoa(String(hash(t) >>> 0).repeat(6)) === s; return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key.publicKey, Uint8Array.from(atob(s), c => c.charCodeAt(0)), bytes(t)); };
 
     const xml = d => `<ECF>\n  <Encabezado>\n    <IdDoc><TipoeCF>${d.kind}</TipoeCF><eNCF>${d.encf}</eNCF></IdDoc>\n    <Emisor><RazonSocialEmisor>CINE ANDINO (DEMO)</RazonSocialEmisor></Emisor>\n    <Totales>\n      <MontoGravadoTotal>${d.taxable.toFixed(2)}</MontoGravadoTotal>\n      <TotalITBIS>${d.tax.toFixed(2)}</TotalITBIS>\n      <MontoTotal>${d.total.toFixed(2)}</MontoTotal>\n    </Totales>\n  </Encabezado>\n  <DetallesItems>\n${d.lines.map((l, i) => `    <Item><NumeroLinea>${i + 1}</NumeroLinea><NombreItem>${esc(l.name)}</NombreItem><MontoItem>${l.amount.toFixed(2)}</MontoItem></Item>`).join('\n')}\n  </DetallesItems>${d.fixes ? `\n  <InformacionReferencia><NCFModificado>${d.fixes}</NCFModificado></InformacionReferencia>` : ''}\n</ECF>`;
-    const linesOf = (b, fee = true) => [...b.lines.map(l => ({ name: `Entrada ${TICKET[l.type].toLowerCase()}, ${l.seat}`, amount: l.price })), ...(fee ? [{ name: `Cargo por servicio × ${b.lines.length}`, amount: PRICING.fee * b.lines.length }] : [])];
+    const linesOf = (b, fee = true) => [...b.lines.map(l => ({ name: `Boleto ${TICKET[l.type].toLowerCase()}, ${l.seat}`, amount: l.price })), ...(fee ? [{ name: `Cargo por servicio × ${b.lines.length}`, amount: PRICING.fee * b.lines.length }] : [])];
 
     /* ── Módulo Fiscal ── */
     const issue = async (b, kind = 32, o = {}) => {
@@ -63,7 +63,7 @@ addDemo({
       x('pend').textContent = wait ? `${wait} esperando` : 'Nada pendiente';
       x('seq').innerHTML = [32, 34].map(k => { const s = seq[k], left = Math.max(0, s.last - s.next + 1), all = s.last - s.from + 1, low = left / all < .1; return `<div class="sq"><span>${k === 32 ? 'Facturas, E32' : 'Notas de crédito, E34'}</span><i><u style="width:${(all - left) * 100 / all}%" class="${low ? 'low' : ''}"></u></i><em>${left ? `quedan ${left}${low ? ': pide otro rango' : ''}` : 'agotado'}</em>${left ? '' : `<button class="btn" data-more="${k}">Cargar otro rango</button>`}</div>`; }).join('');
       x('docs').innerHTML = queue.map(q => `<li><button disabled><b>Sin número todavía</b><span>${esc(q.b.code)}, ${money(totalOf(q.b))}</span><em class="pill wait">Espera un rango</em></button></li>`).join('') + docs.slice(0, 7).map(d => `<li><button data-d="${d.id}" aria-pressed="${d === sel}"><b>${d.encf}</b><span>${d.kind === 34 ? '−' : ''}${money(d.total)}${d.b.mine ? ', tu compra' : ''}</span><em class="pill ${NAME[d.status][1]}">${NAME[d.status][0]}</em></button></li>`).join('');
-      x('rc').innerHTML = sel ? paper(sel) : ''; x('ret').disabled = !sel || sel.kind !== 32 || docs.some(d => d.src === `${sel.b.code}:34`);
+      x('rc').innerHTML = sel ? paper(sel) : ''; if (sel) { const r = sel.b.show?.room ?? sel.b.room; x('lit').className = `rcw ${(ROOMS[r] ?? r)?.theme ?? 'plum'}`; } x('ret').disabled = !sel || sel.kind !== 32 || docs.some(d => d.src === `${sel.b.code}:34`);
       if (sel && $('#f-xml').dataset.of !== String(sel.id)) { $('#f-xml').dataset.of = sel.id; $('#f-xml').value = sel.xml; }
       check();
     };
@@ -73,14 +73,14 @@ addDemo({
     const setMode = m => { mode = m;[...x('dg').children].forEach(b => b.setAttribute('aria-selected', b.dataset.m === m)); };
     const guard = f => async (...a) => { if (busy) return; busy = true; x('sell').disabled = true; try { await f(...a); } finally { busy = false; x('sell').disabled = false; draw(); } };
     x('dg').onclick = guard(async e => { const m = e.target.dataset.m; if (!m) return; const was = mode; setMode(m); if (was === 'down' && m !== 'down' && docs.some(d => d.status === 'Signed')) { trace.start('La DGII vuelve a responder'); await flush(); } });
-    x('sell').onclick = guard(async () => { trace.start('Se venden dos entradas'); await sell(); });
+    x('sell').onclick = guard(async () => { trace.start('Se venden dos boletos'); await sell(); });
     x('ret').onclick = guard(async () => { trace.start('Devolver una venta facturada'); await refund(sel); });
     x('seq').onclick = guard(async e => { const k = e.target.dataset.more; if (!k) return; trace.start('Llega un rango nuevo'); await more(k); });
     const more = async k => { const s = seq[k]; s.from = s.last + 1; s.next = s.from; s.last += 130; await trace.step('me', 'fis', `Cargas los números ${encf(k, s.from)} a ${encf(k, s.last)}`, `PUT /admin/fiscal/sequences/${k}\n\n${json({ from: s.from, to: s.last })}`); await flush(); };
 
     const act = f => guard(async () => { $('#f-xml').value = sel?.xml ?? ''; await f(); });
     scenes(x('sc'), {
-      ok: ['Vender y facturar', act(async () => { setMode('ok'); trace.start('Se venden dos entradas'); await sell(); })],
+      ok: ['Vender y facturar', act(async () => { setMode('ok'); trace.start('Se venden dos boletos'); await sell(); })],
       down: ['La DGII no responde', act(async () => { setMode('down'); trace.start('Venta con la DGII caída'); const d = await sell(); await pause(2000); trace.start('La DGII vuelve'); setMode('ok'); await flush(); await trace.step('fis', 'fis', `Mismo número, ${d.encf}, y ni un hueco`); })],
       ret: ['Una devolución', act(async () => { setMode('ok'); let d = docs.find(d => d.kind === 32 && d.status === 'Accepted' && !docs.some(o => o.src === `${d.b.code}:34`)); trace.start('Un cliente cancela'); if (!d) d = await sell(); sel = d; draw(); await pause(900); await refund(d); await trace.step('fis', 'fis', 'La nota no incluye el cargo por servicio: ese no se devuelve si cancela el cliente'); })],
       tam: ['Alguien toca el XML', act(async () => { setMode('ok'); if (!sel) { trace.start('Primero, una venta'); await sell(); } trace.start('Cambiar un importe ya firmado'); const v = $('#f-xml'); v.scrollIntoView({ block: 'nearest' }); await pause(700); v.value = v.value.replace(/<MontoTotal>[\d.]+/, '<MontoTotal>1.00'); await check(); await trace.step('me', 'fis', 'Alguien pone el total en 1.00', '<MontoTotal>1.00</MontoTotal>'); await trace.step('fis', 'fis', 'La firma ya no corresponde al contenido', 'SignedXml.CheckSignature(cert) → false', { bad: true }); await trace.step('fis', 'fis', 'Por eso una factura no se corrige: se emite otra nota'); })],

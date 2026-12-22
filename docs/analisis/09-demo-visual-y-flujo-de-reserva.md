@@ -52,24 +52,9 @@ Las dos capturas de AMC que sirvieron de referencia están reproducidas como **S
 
 ## 3. Lenguaje visual
 
-**Un solo tema, oscuro.** Es la imagen de un cine y evita mantener dos versiones. Cambia lo que decía 05 §6.2, que dejaba el oscuro para después.
+Los colores, la letra, las piezas y los textos de todo el sistema están en [11 · Identidad visual](11-identidad-visual.md), y sus valores, en [`tokens.json`](../identidad/tokens.json). Aquí queda solo lo propio del mapa.
 
-```css
-@theme {
-  --color-bg: #0c0b0a;      --color-panel: #171513;   --color-raise: #221f1c;
-  --color-ink: #f6f2ec;     --color-soft: #b4aca2;    --color-line: #36312c;
-  --color-action: #e3203b;  /* elegida y comprar: nada más usa este rojo */
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
-}
-
-/* Cada sala trae sus colores: --f relleno, --e borde, --g1 y --g2 fondo */
-.room-brass  { --f: #87672e; --e: #dcb95f; --g1: #262320; --g2: #080706; }
-.room-indigo { --f: #3d419c; --e: #979cf8; --g1: #15153a; --g2: #05050d; }
-.room-teal   { --f: #1b676d; --e: #79d3d6; --g1: #0d2629; --g2: #030808; }
-.room-plum   { --f: #6e3f76; --e: #dba4e4; --g1: #26142a; --g2: #080409; }
-```
-
-El número blanco sobre la butaca tiene un contraste de entre 4,6 y 8,6 en todos los colores, por encima del mínimo de 4,5.
+Cada sala trae cuatro colores: relleno, borde y los dos del fondo. El número blanco sobre la butaca tiene un contraste de entre 5.2 y 8.6 en las cuatro, y de 4.6 en la elegida; el mínimo es 4.5.
 
 **Estados de una butaca**
 

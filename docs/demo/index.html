@@ -4,15 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cine Andino, demos del sistema</title>
-<meta name="claude:search" content="Centro de demos interactivas de un sistema para cines: mapa vivo de los módulos, editor de salas, programación de funciones, tarifas, reserva de butacas, control de entradas en la puerta, cancelaciones y reembolsos, cierre del día, factura electrónica, cuadrante de personal y archivos TXT de pagos. Cada demo se puede tocar y muestra los mensajes entre pantalla, API y base de datos. Fondo oscuro con salas de colores.">
+<meta name="claude:search" content="Centro de demos interactivas de un sistema para cines: mapa vivo de los módulos, editor de salas, programación de funciones, tarifas, reserva de butacas, control de boletos en la puerta, cancelaciones y reembolsos, cierre del día, factura electrónica, cuadrante de personal y archivos TXT de pagos. Cada demo se puede tocar y muestra los mensajes entre pantalla, API y base de datos. Fondo oscuro con salas de colores.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22 role=%22img%22 aria-label=%22Cine Andino%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230c0b0a%22/><g transform=%22translate(9 8.5) scale(.96)%22><path d=%22M5 13.5Q24 3.5 43 13.5%22 fill=%22none%22 stroke=%22%23f6f2ec%22 stroke-width=%224%22 stroke-linecap=%22round%22/><path d=%22M18.5 19h11a4 4 0 0 1 4 4v8.5h-19V23a4 4 0 0 1 4-4z%22 fill=%22%23e3203b%22/><path d=%22M8 24.5a2.75 2.75 0 0 1 5.5 0v9.5h21v-9.5a2.75 2.75 0 0 1 5.5 0V39a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z%22 fill=%22%23e3203b%22/></g></svg>">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="componentes.css">
 <link rel="stylesheet" href="comun.css">
 <link rel="stylesheet" href="centro.css">
 </head>
 <body>
-<header class="bar"><a class="brand" href="#inicio">Cine Andino</a><nav id="nav" class="scroll" aria-label="Demos"></nav></header>
+<header class="bar"><a class="brand" href="#inicio"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 13.5Q24 3.5 43 13.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M18.5 19h11a4 4 0 0 1 4 4v8.5h-19V23a4 4 0 0 1 4-4z"/><path d="M8 24.5a2.75 2.75 0 0 1 5.5 0v9.5h21v-9.5a2.75 2.75 0 0 1 5.5 0V39a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z"/></svg><span>Cine Andino</span></a><nav id="nav" class="scroll" aria-label="Demos"></nav></header>
 <p id="news" class="news" role="status" hidden></p>
 <main id="main"></main>
 <footer class="band end"><div class="in"><p>Todo es una simulación dentro de esta página: no hay servidor, pagos ni datos reales. El cine, las películas, las personas y los precios son inventados.</p></div></footer>

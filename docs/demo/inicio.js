@@ -21,7 +21,7 @@ const N = {
 const GRID = { web: '1/1', back: '1/2', door: '1/3', bank: '1/4', mov: '2/1', cin: '2/2', shw: '2/3', prc: '2/4', usr: '3/1', bkg: '3/2', pay: '3/3', not: '3/4', hr: '4/1', fis: '4/2', dis: '4/3', dgi: '5/4' };
 // [de, a, tipo, frase, detalle, aviso]. Tipos: h = petición, c = pregunta entre módulos, e = evento
 const TALES = {
-  venta: ['Se vende una entrada', [
+  venta: ['Se vende un boleto', [
     ['web', 'bkg', 'h', 'Alguien elige G8 y G9 y pulsa «Continuar».', 'POST /bookings'],
     ['bkg', 'prc', 'c', 'Reservas pregunta el precio y lo congela.', 'IPricingApi.QuoteAsync'],
     ['bkg', 'web', 'e', 'Los demás ven esas butacas ocupadas al momento.', 'SignalR: SeatsChanged'],
@@ -88,7 +88,7 @@ addDemo({
     };
     const draw = async (st, live) => {
       const [a, b, kind] = st, d = route(a, b);
-      svg.innerHTML = `<path d="${d}" fill="none" stroke="${kind === 'e' ? '#6fd0d3' : '#f6f2ec'}" stroke-width="3" ${kind === 'e' ? 'stroke-dasharray="7 6"' : ''}/><circle r="8" fill="#e3203b" stroke="#fff" stroke-width="2"/>`;
+      svg.innerHTML = `<path d="${d}" fill="none" style="stroke:var(--${kind === 'e' ? 'trace' : 'ink'})" stroke-width="3" ${kind === 'e' ? 'stroke-dasharray="7 6"' : ''}/><circle r="8" style="fill:var(--ink);stroke:var(--bg)" stroke-width="2"/>`;
       const p = $('path', svg), c = $('circle', svg), L = p.getTotalLength(), put = t => { const q = p.getPointAtLength(L * t); c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); };
       if (!live || calm.matches || window.demoPace === 0) return put(1);
       put(0);
@@ -116,7 +116,7 @@ addDemo({
       const [name, , does, eng, when, tables, pub, sub, to] = N[k];
       map.querySelectorAll('.nd').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === k));
       const d = DEMOS.find(d => d.id === to);
-      x('mod').innerHTML = `<div class="modu"><div class="h"><h2>${name}</h2>${d ? `<a class="btn go" style="text-decoration:none;display:grid;place-items:center" href="#${to}">Abrir la demo de ${d.tab.toLowerCase()}</a>` : ''}</div>
+      x('mod').innerHTML = `<div class="modu"><div class="h"><h2>${name}</h2>${d ? `<a class="btn main" style="text-decoration:none;display:grid;place-items:center" href="#${to}">Abrir la demo de ${d.tab.toLowerCase()}</a>` : ''}</div>
         <div><h3>Qué hace</h3><p>${does}</p></div>${eng ? `<div><h3>En el plan</h3><p>Módulo ${eng}. ${when}</p></div><div><h3>Tablas principales</h3><code>${tables.split(', ').join('<br>')}</code></div><div><h3>Avisa con</h3><code>${pub.split(', ').join('<br>')}</code></div><div><h3>Escucha</h3><code>${sub.split(', ').join('<br>')}</code></div>` : ''}</div>`;
     };
     map.onclick = e => { const b = e.target.closest('.nd'); if (b) pick(b.dataset.n); };

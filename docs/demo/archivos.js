@@ -50,10 +50,10 @@ addDemo({
     const draw = () => {
       const E = errs(lot), order = Object.keys(ST), at = order.indexOf(lot.status), open = lot.status === 'Draft';
       x('stp').innerHTML = order.map((k, i) => `<li class="${i < at ? 'done1' : i === at ? 'cur1' : ''}">${ST[k]}</li>`).join('');
-      x('ref').textContent = lot.ref; x('sum').innerHTML = `<b style="font-size:22px">${money(+total(lot))}</b>`;
-      x('rows').innerHTML = `<table class="pay"><thead><tr><th>Persona</th><th>Banco</th><th>Cuenta</th><th>Importe</th></tr></thead><tbody>${lot.rows.map((r, i) => { const e = E.filter(q => q[0] === i), c = (k, w) => `<td class="${e.some(q => q[1] === k) ? 'bad' : ''}">${open ? `<input data-r="${i}" data-k="${k}" value="${esc(r[k])}" aria-label="${w}, línea ${i + 1}" ${k === 'name' ? '' : 'inputmode="decimal"'} autocomplete="off">` : k === 'acct' ? `•••• ${esc(r.acct.slice(-4))}` : esc(r[k])}</td>`; return `<tr>${c('name', 'Nombre')}${c('bank', 'Banco')}${c('acct', 'Cuenta')}${c('amount', 'Importe')}</tr>${e.length ? `<tr class="why2"><td colspan="4">Línea ${i + 1}: ${esc(e.map(q => `${{ name: 'el nombre', bank: 'el banco', acct: 'la cuenta', amount: 'el importe' }[q[1]]} ${q[2]}`).join('; '))}</td></tr>` : ''}`; }).join('')}</tbody></table>`;
+      x('ref').textContent = lot.ref; x('sum').innerHTML = `<b style="font-size:var(--text-heading)">${money(+total(lot))}</b>`;
+      x('rows').innerHTML = `<table class="pay"><thead><tr><th>Persona</th><th>Banco</th><th>Cuenta</th><th>Importe</th></tr></thead><tbody>${lot.rows.map((r, i) => { const e = E.filter(q => q[0] === i), c = (k, w) => `<td class="${e.some(q => q[1] === k) ? 'bad' : ''}">${open ? `<input data-r="${i}" data-k="${k}" value="${esc(r[k])}" aria-label="${w}, línea ${i + 1}" ${k === 'name' ? '' : 'inputmode="decimal"'} autocomplete="off">` : k === 'acct' ? `•••• ${esc(r.acct.slice(-4))}` : k === 'amount' ? (+r.amount).toLocaleString('en-US', { minimumFractionDigits: 2 }) : esc(r[k])}</td>`; return `<tr>${c('name', 'Nombre')}${c('bank', 'Banco')}${c('acct', 'Cuenta')}${c('amount', 'Importe')}</tr>${e.length ? `<tr class="why2"><td colspan="4">Línea ${i + 1}: ${esc(e.map(q => `${{ name: 'el nombre', bank: 'el banco', acct: 'la cuenta', amount: 'el importe' }[q[1]]} ${q[2]}`).join('; '))}</td></tr>` : ''}`; }).join('')}</tbody></table>`;
       const A = { Draft: ['ap', 'Aprobar el lote', E.length > 0], Approved: ['gen', 'Generar el TXT'], Generated: ['conf', 'El banco lo aceptó'] }[lot.status];
-      x('act').innerHTML = `${A ? `<button class="btn buy" data-a="${A[0]}" ${A[2] || busy ? 'disabled' : ''}>${A[1]}</button>` : ''}${lot.status !== 'Draft' ? '<button class="btn" data-a="again">Subir la misma lista otra vez</button>' : ''}${E.length ? `<span class="note">${E.length === 1 ? 'Un error' : `${E.length} errores`} por corregir</span>` : ''}`;
+      x('act').innerHTML = `${A ? `<button class="btn main" data-a="${A[0]}" ${A[2] || busy ? 'disabled' : ''}>${A[1]}</button>` : ''}${lot.status !== 'Draft' ? '<button class="btn" data-a="again">Subir la misma lista otra vez</button>' : ''}${E.length ? `<span class="note">${E.length === 1 ? 'Un error' : `${E.length} errores`} por corregir</span>` : ''}`;
       [...x('who').children].forEach(b => b.setAttribute('aria-selected', b.dataset.w === who));
       file();
     };
@@ -71,7 +71,7 @@ addDemo({
     /* ── Servidor ── */
     const approve = async () => {
       x('err').hidden = true; await trace.step(lane(), 'api', `${who} pide aprobar el lote`, `POST /admin/disbursements/batches/{id}/approve`);
-      if (errs(lot).length) return fail('Batch.HasErrors', 422, 'Primero hay que corregir las líneas en rojo.');
+      if (errs(lot).length) return fail('Batch.HasErrors', 422, 'Primero hay que corregir las líneas marcadas.');
       if (who === lot.by) { await trace.step('api', 'db', 'La tabla tampoco lo permitiría', 'CHECK (approved_by <> created_by)', { bad: true }); return fail('Batch.SamePerson', 422, 'Quien prepara el lote no puede aprobarlo. Cambia a Tomás.'); }
       lot.hash = await sha(print(lot)); const twin = lots.find(l => l !== lot && l.hash === lot.hash && l.status !== 'Voided');
       if (twin) { await trace.step('api', 'db', 'Compara la huella del contenido con la de los lotes vivos', 'CREATE UNIQUE INDEX ux_batches_no_twin\n  ON disbursements.batches (content_hash) WHERE status <> \'Voided\';', { bad: true }); return fail('Batch.Duplicate', 409, `Es la misma lista y la misma fecha que ${twin.ref}. Así se paga dos veces.`); }
@@ -89,7 +89,7 @@ addDemo({
     const twice = async () => { const rows = lot.rows.map(r => ({ ...r })); fresh(rows); who = 'Rosa'; draw(); await trace.step('me', 'api', 'Rosa sube la misma lista otra vez', 'POST /admin/disbursements/batches'); who = 'Tomás'; draw(); return approve(); };
     const guard = f => async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; draw(); } };
     x('act').onclick = guard(async e => { const a = e.target.dataset.a; if (!a) return; trace.start(e.target.textContent); if (a === 'ap') await approve(); if (a === 'gen') await generate(); if (a === 'again') await twice(); if (a === 'conf') { await trace.step(lane(), 'api', 'El banco cargó el archivo sin rechazos', 'POST /admin/disbursements/batches/{id}/confirm'); lot.status = 'Confirmed'; } });
-    x('rows').oninput = e => { const d = e.target.dataset; if (!d.k) return; lot.rows[+d.r][d.k] = e.target.value; file(); x('sum').innerHTML = `<b style="font-size:22px">${money(+total(lot))}</b>`; };
+    x('rows').oninput = e => { const d = e.target.dataset; if (!d.k) return; lot.rows[+d.r][d.k] = e.target.value; file(); x('sum').innerHTML = `<b style="font-size:var(--text-heading)">${money(+total(lot))}</b>`; };
     x('rows').onchange = e => { const d = e.target.dataset; x('err').hidden = true; draw(); $(`[data-r="${d.r}"][data-k="${d.k}"]`, x('rows'))?.focus({ preventScroll: true }); };
     x('who').onclick = e => { if (e.target.dataset.w && !busy) { who = e.target.dataset.w; x('err').hidden = true; draw(); } };
     tabs(x('fmt'), 'f', v => { fmt = v; file(); });

@@ -198,6 +198,9 @@ const DAYS = [1, 2, 3, 4].map(d => new Date(today.getFullYear(), today.getMonth(
 const dayName = d => new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
 const shortDay = d => new Intl.DateTimeFormat('es-DO', { weekday: 'short', day: 'numeric', month: 'short' }).format(d).replaceAll('.', '');
 
+/** Hora para el público, como se dice en República Dominicana: '18:40' → '6:40 p. m.'. El personal la ve en 24 horas. */
+const h12 = t => new Intl.DateTimeFormat('es-DO', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(`1970-01-01T${t}Z`));
+
 /* ───────── Vista «por dentro»: un diagrama de secuencia que se dibuja solo ───────── */
 class Trace {
   /** lanes: [[id, 'Rótulo'], …]. extra: HTML que se queda fijo debajo de los mensajes. */

@@ -4,7 +4,7 @@ addDemo({
   title: 'Devolver el dinero sin perder a nadie',
   lead: 'Cancela una función ya vendida y mira cómo cada reserva recupera su dinero, incluso con el banco fallando. Toca una butaca para ver su historia.',
   html: `<div data-x="sc"></div><div class="cols rf">
-    <div class="panel occ" data-x="room"><div class="row"><label class="vh" for="b-show">Función</label><select id="b-show"></select><button class="btn buy" data-x="go">Cancelar la función</button></div>
+    <div class="panel occ" data-x="room"><div class="row"><label class="vh" for="b-show">Función</label><select id="b-show"></select><button class="btn risk" data-x="go">Cancelar la función</button></div>
       <p class="err" data-x="ask" role="status" hidden></p>
       <div data-x="nums" class="facts f3"></div><div class="mbar" data-x="bar" role="img"></div><div data-x="map"></div>
       <div class="key ky2"><span><i data-i></i>Vendida</span><span><i class="held" data-i></i>Devolución en marcha</span><span><i class="in" data-i></i>Dinero devuelto</span><span><i class="rev" data-i></i>La revisa una persona</span><span><i class="x" data-i></i>Sin vender</span></div></div>
@@ -38,9 +38,9 @@ addDemo({
       const done = sum(b => b.st === 'Succeeded'), wait = sum(open), man = sum(b => b.st === 'ManualReview'), all = done + wait + man;
       x('nums').innerHTML = [[money(done).replace('.00', ''), 'devueltos'], [money(all - done).replace('.00', ''), 'por devolver'], [r.mails, 'correos enviados']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
       x('bar').innerHTML = all ? `<u style="width:${done * 100 / all}%"></u><u class="w" style="width:${wait * 100 / all}%"></u><u class="r" style="width:${man * 100 / all}%"></u>` : ''; x('bar').setAttribute('aria-label', `${money(done)} devueltos de ${money(all)}`);
-      const c = show.status === 'Cancelled'; x('go').textContent = c ? 'Empezar de nuevo' : ask ? 'Sí, cancelar y devolver' : 'Cancelar la función'; x('go').className = 'btn' + (c ? '' : ' buy'); x('go').disabled = busy;
+      const c = show.status === 'Cancelled'; x('go').textContent = c ? 'Empezar de nuevo' : ask ? 'Sí, cancelar y devolver' : 'Cancelar la función'; x('go').className = 'btn' + (c ? '' : ' risk'); x('go').disabled = busy;
       x('ask').hidden = !ask; if (ask) x('ask').innerHTML = `Afecta a <b>${r.books.filter(b => b.st === 'Confirmed').length} reservas</b>. Se devolverán <b>${money(r.books.filter(b => b.st === 'Confirmed').reduce((t, b) => t + b.total, 0))}</b>, con el cargo por servicio.`;
-      x('clk').textContent = `Reloj simulado: ${at(r)}`; x('wk').textContent = worker ? 'Apagar el proceso de reembolsos' : 'Encenderlo otra vez'; x('wk').setAttribute('aria-pressed', !worker); x('wk').className = 'btn' + (worker ? '' : ' go');
+      x('clk').textContent = `Reloj simulado: ${at(r)}`; x('wk').textContent = worker ? 'Apagar el proceso de reembolsos' : 'Encenderlo otra vez'; x('wk').setAttribute('aria-pressed', !worker); x('wk').className = 'btn' + (worker ? '' : ' on');
       info(r);
     };
     const info = r => {

@@ -104,11 +104,11 @@ const centro = {
 /** Botones de «situaciones»: una a la vez, y los demás se apagan mientras corre. */
 function scenes(box, plays) {
   box.className = 'row scen'; box.setAttribute('role', 'group');
-  box.innerHTML = Object.entries(plays).map(([k, [label]], i) => `<button class="btn${i ? '' : ' go'}" data-s="${k}">${label}</button>`).join('');
+  box.innerHTML = Object.entries(plays).map(([k, [label]], i) => `<button class="btn${i ? '' : ' on'}" data-s="${k}">${label}</button>`).join('');
   box.onclick = async e => {
     const k = e.target.dataset?.s; if (!k || box.dataset.busy) return;
     box.dataset.busy = 1;
-    box.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.toggle('go', b === e.target); });
+    box.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.toggle('on', b === e.target); });
     try { await plays[k][1](); } finally { delete box.dataset.busy; box.querySelectorAll('button').forEach(b => b.disabled = false); }
   };
 }
