@@ -199,10 +199,10 @@ i.cl{background:var(--veil)}
 .dm{border:1px solid var(--on-ink);border-radius:var(--radius-full);padding:3px 10px;margin-top:10px;display:inline-block;font-weight:600}
 
 /* ── Previstas para el producto: las demos no las necesitan ── */
-.side{display:grid;gap:2px;width:220px;padding:12px;background:var(--panel);border-right:1px solid var(--line);align-content:start}
-.side a{display:flex;align-items:center;min-height:var(--target);padding:0 14px;border-radius:var(--radius-block);color:var(--soft);font-size:var(--text-control);font-weight:600;text-decoration:none}
-.side a:hover{color:var(--ink)}.side [aria-current]{background:var(--ink);color:var(--on-ink)}
-.side h3{font-size:var(--text-micro);color:var(--soft);padding:14px 14px 4px}
+.menu{display:grid;gap:2px;width:220px;padding:12px;background:var(--panel);border-right:1px solid var(--line);align-content:start}
+.menu a{display:flex;align-items:center;min-height:var(--target);padding:0 14px;border-radius:var(--radius-block);color:var(--soft);font-size:var(--text-control);font-weight:600;text-decoration:none}
+.menu a:hover{color:var(--ink)}.menu [aria-current]{background:var(--ink);color:var(--on-ink)}
+.menu h3{font-size:var(--text-micro);color:var(--soft);padding:14px 14px 4px}
 .ask{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);box-shadow:var(--shadow-float);padding:20px;max-width:420px;display:grid;gap:12px}
 .ask p{color:var(--soft);font-size:var(--text-control)}.ask b{color:var(--ink)}.ask .row{justify-content:end}
 .skel{display:block;border-radius:var(--radius-mark);background:var(--raise);animation:skel 1.2s ease-in-out infinite alternate}

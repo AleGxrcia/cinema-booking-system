@@ -217,7 +217,7 @@ La columna «Base» dice con qué se construye en React. La clase es la de [`com
 | **Línea de tiempo** | Una fila por sala o persona. Borrador a trazos. Si no cabe la hora final, solo el comienzo | `.tl`, `.sh` | Propio |
 | **Boleto y factura** | Papel (§3.4) | `.tk`, `.rcp` | Propio |
 | **Veredicto de la puerta** | Pantalla entera, icono y una palabra. Se entiende a un metro | `.vd` | Propio |
-| **Menú lateral** | Agrupado por trabajo, no por módulo. Solo lo que esa persona puede usar | `.side` | Propio |
+| **Menú lateral** | Agrupado por trabajo, no por módulo. Solo lo que esa persona puede usar | `.menu` | Propio |
 | **Carga y vacío** | Bloques con la forma de lo que viene. Vacío: qué falta y un botón para empezar | `.skel`, `.empty` | `skeleton` |
 
 **Todo lo que se pulsa tiene seis estados:** normal, al pasar, con foco, elegido o pulsado, apagado y trabajando. Al trabajar, el botón se apaga y dice qué hace («Publicando…»); no cambia de ancho. Si un botón está apagado y no es evidente por qué, el motivo se escribe al lado.
