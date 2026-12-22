@@ -7,11 +7,30 @@ const TOMORROW = DAYS[0];
 const ART = (id, cls = '') => `<svg class="${cls}" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#po-${id}" width="200" height="300"/></svg>`;
 
 /** Las funciones de mañana y lo que pasa en una demo y se nota en otra. */
+let _nudge = null;
+/** Varios toques seguidos en los botones de hora son un solo cambio: se ve al momento y se envía al parar. */
+const nudge = (s, box, btn, { ok, busy, send }) => {
+  const k = btn.dataset.k ?? 'start', at = [...box.querySelectorAll('[data-d]')].indexOf(btn);
+  if (_nudge?.s !== s) { clearTimeout(_nudge?.t); _nudge = { s, next: {} }; }
+  const me = _nudge, to = { ...me.next, [k]: (me.next[k] ?? s[k]) + +btn.dataset.d };
+  if (ok({ ...s, ...to })) me.next = to;
+  btn.parentElement.querySelector('b').textContent = hhmm(me.next[k] ?? s[k]); clearTimeout(me.t);
+  const go = async () => { if (busy()) { me.t = setTimeout(go, 150); return; } if (_nudge === me) _nudge = null; await send(me.next); if (box.contains(document.activeElement) || document.activeElement === document.body) box.querySelectorAll('[data-d]')[at]?.focus({ preventScroll: true }); };
+  me.t = setTimeout(go, 420);
+};
+
 const mundo = {
   buys: [], shows: [], fns: {},
   on(ev, fn) { (this.fns[ev] ??= []).push(fn); },
   emit(ev, x) { (this.fns[ev] ?? []).forEach(f => f(x)); },
   film: id => FILMS.find(f => f.id === id),
+  /** Deja en la cartelera de la reserva lo que se publicó, se movió o se canceló, y avisa a las demás demos. */
+  publish(s) {
+    const f = this.film(s.film);
+    if (s.i == null) { s.i = f.shows.length; f.shows.push([]); s.key = `0|${f.id}|${s.i}`; }
+    const row = f.shows[s.i]; row[0] = hhmm(s.start); row[1] = s.room; row[2] = `${s.format} ${s.version}`; row.off = s.status !== 'Published'; if (!row.base || !s.sold) row.fresh = true;
+    this.emit('programa', s.key); this.emit('funciones', s);
+  },
   buy(b) {
     this.buys.push(b); this.emit('compra', b);
     const n = $('#news'); n.hidden = false;

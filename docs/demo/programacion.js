@@ -6,7 +6,7 @@ addDemo({
   html: `<div data-x="sc"></div>
     <div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="cap" style="margin:0" data-x="day"></p><button class="btn" data-x="new">Nueva función</button></div>
     <div class="tl scroll" tabindex="0" role="group" aria-label="Línea de tiempo por sala"><div class="tlin" data-x="tl"></div></div>
-    <p class="note tkey"><i class="ads"></i>Publicidad, 20 min<i class="fm"></i>Película<i class="cl"></i>Limpieza, 15 min<i class="dr"></i>Borrador</p>
+    <p class="note tkey"><span><i class="ads"></i>Publicidad, 20 min</span><span><i class="fm"></i>Película</span><span><i class="cl"></i>Limpieza, 15 min</span><span><i class="dft"></i>Borrador</span></p>
     <div class="cols prog"><div class="panel" data-x="ins"></div><div data-x="tr"></div></div>`,
   mount(root) {
     const x = k => $(`[data-x=${k}]`, root), T0 = 600, T1 = 1620, OPEN = 600, LAST = 1500, SPAN = T1 - T0;      // de 10:00 a 03:00; último inicio, 01:00
@@ -50,17 +50,11 @@ addDemo({
         ${locked ? `<p class="err" style="margin-top:12px">${s.status === 'Cancelled' ? 'Función cancelada. Sus reembolsos siguen en su propia pantalla.' : 'Tiene boletos vendidos: no se mueve ni cambia de sala. Solo se puede cancelar.'}</p>` : `<div class="two mv"><label class="fld">Sala<select id="p-room">${ROOMS.map((r, i) => `<option value="${i}" ${i === s.room ? 'selected' : ''}>${r.name}, ${r.about}</option>`).join('')}</select></label><label class="fld">Formato<select id="p-fmt">${['2D', '3D', 'IMAX'].map(k => `<option ${k === s.format ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
         <div class="step5"><button class="btn" data-d="-30">−30</button><button class="btn" data-d="-5">−5</button><b>${hhmm(s.start)}</b><button class="btn" data-d="5">+5</button><button class="btn" data-d="30">+30</button></div>`}
         <div class="row" style="margin-top:14px">${draft ? '<button class="btn buy" data-a="pub">Publicar</button><button class="btn" data-a="del">Borrar</button>' : s.status === 'Published' ? '<button class="btn" data-a="can">Cancelar la función</button>' : '<a class="btn go lk" href="#reembolsos">Ver los reembolsos</a>'}</div>`;
-      box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => move(s, { start: s.start + +b.dataset.d }));
+      box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nudge(s, box, b, { ok: t => t.start >= T0 && t.start < T1, busy: () => busy, send: next => move(s, next) }));
       const rm = $('#p-room'); if (rm) { rm.onchange = () => move(s, { room: +rm.value }); $('#p-fmt').onchange = e => move(s, { format: e.target.value }); }
       box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ pub: publish, del: remove, can: cancel })[b.dataset.a](s));
     };
-    /** Lo publicado también cambia en la cartelera de la demo de reserva. */
-    const sync = s => {
-      const f = mundo.film(s.film);
-      if (s.i == null) { s.i = f.shows.length; f.shows.push([]); s.key = `0|${f.id}|${s.i}`; }
-      const row = f.shows[s.i]; row[0] = hhmm(s.start); row[1] = s.room; row[2] = `${s.format} ${s.version}`; row.off = s.status !== 'Published'; if (!row.base || !s.sold) row.fresh = true;
-      mundo.emit('programa', s.key); mundo.emit('funciones');
-    };
+    const sync = s => mundo.publish(s);
 
     /* ── Servidor ── */
     const refuse = async (who, list, s) => {
@@ -196,6 +190,7 @@ addDemo({
       np: ['Publicar sin precio', act(async () => { drop('guion'); trace.start('Una función en 3D'); const s = draft('orbita', 2, 700, '3D'); if (await put(s)) { await pause(); await doPublish(s); } })],
     });
     mundo.on('tarifas', () => draw());
+    mundo.on('funciones', () => { if (!busy) draw(); });
     this.onshow = () => { draw(); see(); };
     x('day').innerHTML = `Mañana, ${dayName(TOMORROW)}`;
     sel = 'carnaval-1'; draw(); requestAnimationFrame(see);

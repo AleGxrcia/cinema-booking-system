@@ -252,7 +252,7 @@ const PRICING = {
   rules: [
     R('r1', 'BasePrice', 180, { ticket: 'ADULT', format: '2D' }), R('r2', 'BasePrice', 140, { ticket: 'CHILD', format: '2D' }),
     R('r3', 'BasePrice', 140, { ticket: 'SENIOR', format: '2D' }), R('r4', 'BasePrice', 140, { ticket: 'COMPANION', format: '2D' }),
-    R('r5', 'BasePrice', 120, { ticket: 'ADULT', format: '2D', days: [3] }),
+    R('r5', 'BasePrice', 140, { ticket: 'ADULT', format: '2D', days: [3] }),
     R('r6', 'BasePrice', 260, { ticket: 'ADULT', format: 'IMAX' }), R('r7', 'BasePrice', 210, { ticket: 'CHILD', format: 'IMAX' }),
     R('r8', 'BasePrice', 210, { ticket: 'SENIOR', format: 'IMAX' }), R('r9', 'BasePrice', 210, { ticket: 'COMPANION', format: 'IMAX' }),
     R('r10', 'Surcharge', 40, { seat: 'Preferred' }), R('r11', 'Surcharge', 80, { seat: 'Vip' }), R('r12', 'Surcharge', 100, { seat: 'Vip', ticket: 'ADULT' }),

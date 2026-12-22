@@ -189,6 +189,7 @@ select,input[type=email],textarea{width:100%;min-height:46px;background:var(--ra
 .st{padding:9px 0 0}
 .st>button{border:0;background:none;padding:4px 16px;text-align:start;font-size:15px;line-height:1.35;width:100%;min-height:32px;display:block}
 .st>button span{background:var(--panel);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:2px 4px;margin-left:-4px;border-radius:4px}
+.st>button{position:relative}.st>button::after{content:"";position:absolute;inset:-4px 0 -14px}
 .st>button em{font-style:normal;color:var(--soft);font-size:14px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .trk{height:14px;position:relative}
 .trk i{position:absolute;top:6px;height:2px;background:currentColor}
